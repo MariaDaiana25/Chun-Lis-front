@@ -47,7 +47,7 @@ describe("RegistroJugador", () => {
     expect(screen.getByText(/no puede ser tan antigua/i)).toBeInTheDocument();
   });
 
-  it("si pasa validaciones, navega a /partidas", async () => {
+  it("si pasa validaciones, navega a /crearpartida", async () => {
     const navigateMock = vi.fn();
     useNavigate.mockReturnValue(navigateMock);
 
@@ -56,6 +56,6 @@ describe("RegistroJugador", () => {
     await userEvent.type(screen.getByLabelText(/fecha de nacimiento/i), "2000-01-01");
     await userEvent.click(screen.getByRole("button", { name: /siguiente/i }));
 
-    expect(navigateMock).toHaveBeenCalledWith("/partidas");
+    expect(navigateMock).toHaveBeenCalledWith("/listasPartidas");
   });
 });

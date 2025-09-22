@@ -34,7 +34,7 @@ export default function RegistroJugador() {
       return;
     }
     setError("");
-    navigate("/partidas");
+    navigate("/listasPartidas");
     console.log("Nombre de la partida:",nombre);
     console.log("Numero de jugadores", fecha);
   }

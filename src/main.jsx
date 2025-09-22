@@ -6,8 +6,10 @@ import "./index.css";
 import RegistroJugador from "./pages/RegistroJugador.jsx";
 import AvatarPicker from "./components/AvatarPicker.jsx";
 //import AvatarPicker from "./AvatarPicker.jsx";
-//import GameForm from "./GameForm.jsx";
-//import PartidasListPage from "./PartidasListPage.jsx"; // <-- NUEVO
+import GameForm from "./pages/FormPartida.jsx";
+import PartidasListPage from "./pages/PartidaList.jsx"; // <-- NUEVO
+
+import Lobby from "./pages/Lobby.jsx";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
@@ -15,8 +17,9 @@ createRoot(document.getElementById("root")).render(
       <Routes>
         <Route path="/" element={<RegistroJugador />} />
         <Route path="/avatar" element={<AvatarPicker />} />
-        {/*<Route path="/partidas/crearpartida" element={<GameForm />} />
+        <Route path="/crearpartida" element={<GameForm />} />
         <Route path="/listasPartidas" element={<PartidasListPage />} />
+        <Route path="/lobby" element={<Lobby />} />
         {/* si querés, una ruta alias */}
         {/*<Route path="/partidas" element={<PartidasListPage />} />*/}
       </Routes>
