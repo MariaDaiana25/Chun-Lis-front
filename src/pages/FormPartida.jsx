@@ -2,6 +2,8 @@ import { useState } from "react"; // manejos de estado
 import "../styles/FormPartida.css";    // archivo donde contiene el diseno
 import { useNavigate } from "react-router-dom";
 
+import { gameService } from "../services/apiService.js"
+
 export default function GameForm () {
     // para guardar el nombre de la partida
     // setGameName permite actualizar los valores
@@ -13,27 +15,30 @@ export default function GameForm () {
 
     const [error, setError] = useState("");
 
+    const [message, setMessage] = useState("");
+
     const navigate = useNavigate();
 
-    const handleSubmit = (e) => {
+    const handleSubmit =  async (e) => {
         e.preventDefault();
-        
-        /* if (!gameName || !players) {
-            setError("Completa el nombre de la partida y numero de jugadores.");
-            return;
-        } */
-
         if (players < 2 || 6 < players) {
             setError("La cantidad de jugadores debe estar entre 2 y 6");
             return;
         }
-        
-        setError("");
-        navigate("/lobby");
-        // para darle informacion al back
-        console.log("Nombre de la partida:",gameName);
-        console.log("Numero de jugadores", players);
-    }
+        try {
+            const gameData = {
+                name: gameName,
+                max_players: players,
+                private: false
+            };
+            const data = await gameService.create(gameData);
+            console.log("partida registrada", data);
+            navigate("/lobby");
+        } catch (err) {
+        setError(err.message);
+        console.error(err);
+        }
+    };
 
     return (
         <div className="container-cp">
