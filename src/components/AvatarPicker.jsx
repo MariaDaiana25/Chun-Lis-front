@@ -1,14 +1,11 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import "../styles/avatar.css";
+import detective from "../assets/papelsangre.jpg";
 
 // íconos precargados en /public/avatars o /src/assets/avatars
 const AVATARS = [
-  { id: "a1", url: "/avatars/detective.png", label: "Detective" },
-  { id: "a2", url: "/avatars/poirot.png",    label: "Poirot" },
-  { id: "a3", url: "/avatars/victim.png",     label: "Víctima" },
-  { id: "a4", url: "/avatars/thief.png",      label: "Ladrón" },
-  { id: "a5", url: "/avatars/maid.png",       label: "Mucama" },
+  { id: "a1", url: detective, label: "Detective" }
 ];
 
 export default function AvatarPicker() {

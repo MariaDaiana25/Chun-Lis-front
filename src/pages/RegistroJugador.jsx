@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import portada from "../assets/portada.jpg";
 import papelsangre from "../assets/papelsangre.jpg";
 import "../styles/RegistroJugador.css";
+import { playerService, ApiError } from "../services/playerService.js";
 
 export default function RegistroJugador() {
   const navigate = useNavigate();
@@ -35,27 +36,30 @@ export default function RegistroJugador() {
     setError("");
     setLoading(true);
     try {
-      const resp = await fetch("http://127.0.0.1:8000/player/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: nombre,             // Player.name
-          birthdate: fecha,         // "YYYY-MM-DD"
-          avatar: avatarURL || "",  // Player.avatar
-        }),
-      });
+      const playerData = {
+        name: nombre,
+        birthdate: fecha,
+        avatar: avatarURL || null,  // Enviar null si no hay avatar
+      };
 
-      if (!resp.ok) {
-        const msg = await resp.text();
-        throw new Error(msg || "Error en el registro");
-      }
-
-      const data = await resp.json();
+      const data = await playerService.register(playerData);
       console.log("Jugador registrado:", data);
+      
+      // Guardar información del jugador en localStorage si es necesario
+      localStorage.setItem("player_id", data.id);
+      localStorage.setItem("player_name", data.name);
+      
       navigate("/partidas");
     } catch (err) {
-      console.error(err);
-      setError("No se pudo registrar el jugador.");
+      console.error("Error al registrar jugador:", err);
+      
+      if (err instanceof ApiError) {
+        // Mostrar mensaje específico del backend
+        setError(err.message || "Error en el registro del jugador.");
+      } else {
+        // Error de red u otro tipo
+        setError("No se pudo conectar con el servidor. Verificá tu conexión.");
+      }
     } finally {
       setLoading(false);
     }
