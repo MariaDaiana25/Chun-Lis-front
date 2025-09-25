@@ -4,6 +4,19 @@ const API_CONFIG = {
   ENDPOINTS: {
     PLAYER: {
       REGISTER: '/player/register'
+<<<<<<< HEAD
+=======
+    },
+    GAME: {
+      CREATE: '/game/create',
+      JOIN: '/game/join',
+      LIST: '/game/list',
+      START: '/game/start'
+    },
+    HAND: {
+      GET: '/hand/get',
+      DISCARD: '/hand/discard'
+>>>>>>> 1d0d5c1b0cbed80c8867205662665870a0772c45
     }
   }
 };
