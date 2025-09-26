@@ -65,7 +65,7 @@ export default function GameForm () {
                 <input
                     type="number"
                     value={players}
-                    onChange={(e) => setPlayers((e.target.value))}
+                    onChange={(e) => setPlayers(Number(e.target.value))}
                     className="input-cp"
                 />
 
