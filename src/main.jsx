@@ -1,20 +1,20 @@
 import React from "react";
-import { createRoot } from 'react-dom/client';
+import { createRoot } from "react-dom/client";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
-import './index.css'
+import "./index.css";
 
-import FormPartida from "./pages/FormPartida.jsx"
+import FormPartida from "./pages/FormPartida.jsx";
 import RegistroJugador from "./pages/RegistroJugador.jsx";
 import AvatarPicker from "./components/AvatarPicker.jsx";
 
-createRoot(document.getElementById('root')).render(
+createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<RegistroJugador />} />
         <Route path="/avatar" element={<AvatarPicker />} />
-        <Route path="/" element={<FormPartida />} />
+        <Route path="/partida" element={<FormPartida />} />
       </Routes>
     </BrowserRouter>
   </React.StrictMode>
-)
+);
