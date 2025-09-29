@@ -48,6 +48,7 @@ export default function RegistroJugador() {
       // Guardar información del jugador en localStorage si es necesario
       localStorage.setItem("player_id", data.id);
       localStorage.setItem("player_name", data.name);
+      localStorage.setItem("player_birthdate", data.birthdate);
       
       navigate("/listarpartida");
     } catch (err) {
