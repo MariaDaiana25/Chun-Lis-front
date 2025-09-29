@@ -6,12 +6,18 @@ vi.mock("react-router-dom", async () => {
   return { ...actual, useNavigate: vi.fn() };
 });
 
-
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import FormPartida from "../pages/FormPartida.jsx";
 import { useNavigate } from "react-router-dom";
+import { gameService } from "../services/apiService.js";
 
+// Mock de gameService
+vi.mock("../services/apiService.js", () => ({
+  gameService: {
+    create: vi.fn(),
+  },
+}));
 
 describe("FormPartida", () => {
   it("impide valores fuera de rango en jugadores", async () => {
@@ -32,12 +38,14 @@ describe("FormPartida", () => {
     it("si pasa validaciones, navega a /lobby", async () => {
       const navigateMock = vi.fn();
       useNavigate.mockReturnValue(navigateMock);
-  
+      const fakeGame = { id: 123 };
+      gameService.create.mockResolvedValue(fakeGame);
+      
       render(<FormPartida />);
       await userEvent.type(screen.getByPlaceholderText(/Escribi tu nombre/i), "Ada");
       await userEvent.type(screen.getByRole("spinbutton"), "4");
       await userEvent.click(screen.getByRole("button", { name: /Continuar/i }));
   
-      expect(navigateMock).toHaveBeenCalledWith("/lobby");
+      expect(navigateMock).toHaveBeenCalledWith(`/lobby/${fakeGame.id}`);
     });
 });

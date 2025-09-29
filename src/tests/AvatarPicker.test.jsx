@@ -14,12 +14,12 @@ beforeEach(() => localStorage.clear());
 
 describe("AvatarPicker", () => {
   it("preselecciona desde localStorage si existe", () => {
-    localStorage.setItem("avatar_url", "/avatars/thief.png");
+    localStorage.setItem("avatar_url", "papelsangre.jpg"); // coincide con detective
     useNavigate.mockReturnValue(vi.fn());
 
     render(<AvatarPicker />);
 
-    const img = screen.getByRole("img", { name: /ladrón/i });
+    const img = screen.getByRole("img", { name: /detective/i });
     const btn = img.closest("button");
     expect(btn).toHaveAttribute("aria-selected", "true");
   });
@@ -30,11 +30,11 @@ describe("AvatarPicker", () => {
 
     render(<AvatarPicker />);
 
-    const imgVictima = screen.getByRole("img", { name: /víctima/i });
-    await userEvent.click(imgVictima.closest("button"));
+    const imgDetective = screen.getByRole("img", { name: /detective/i });
+    await userEvent.click(imgDetective.closest("button"));
     await userEvent.click(screen.getByRole("button", { name: /usar avatar/i }));
 
-    expect(localStorage.getItem("avatar_url")).toBe("/avatars/victim.png");
+    expect(localStorage.getItem("avatar_url")).toBe("papelsangre.jpg");
     expect(navigateMock).toHaveBeenCalledWith("/");
   });
 });
