@@ -1,16 +1,21 @@
-* { box-sizing: border-box; }
 
-html, body, #root {
-  height: 100%;
-  width: 100%;
+* {
   margin: 0;
   padding: 0;
+  box-sizing: border-box;
 }
 
-/* evita scroll lateral por sub-píxeles o 100vw */
+
 body {
-  overflow-x: hidden;
-  background: #ececec; /* tu gris de fondo */
+  
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  background: radial-gradient(circle at top, #5c1a1a 0%,#2b0a0a 70%);
+  min-height: 100vh;
+  margin: 0;
+  padding: 0; 
+
 }
 
-/* asegura que el contenedor raíz tenga alto de viewport */
+#root {
+  min-height: 100vh;
+}

@@ -1,0 +1,152 @@
+
+.crear-partida-btn {
+  
+  background: 
+    
+    radial-gradient(circle at 85% 15%, rgba(124, 2, 2, 0.8) 3px, transparent 4px),
+    radial-gradient(circle at 20% 80%, rgba(172, 3, 3, 0.795) 2px, transparent 3px),
+    radial-gradient(circle at 70% 85%, rgba(100, 0, 0, 0.842) 4px, transparent 5px),
+    radial-gradient(circle at 15% 30%, rgba(139, 0, 0, 0.795) 2px, transparent 3px),
+    
+    linear-gradient(135deg, #F4E4BC 0%, #E6D3A3 30%, #D4C19C 70%, #C4B086 100%);
+  
+  
+  border: 2px solid #A0845C;
+  
+  border-radius: 15px;
+  
+  padding: 14px 28px;
+  
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  
+  
+  color: #3C2415;
+  font-family: 'Times New Roman', 'Georgia', serif;
+  font-size: 16px;
+  font-weight: bold;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.3);
+  
+  cursor: pointer;
+  transition: all 0.3s ease;
+  
+  
+  box-shadow: 
+    0 4px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  
+  min-height: 48px;
+  white-space: nowrap;
+  
+  
+  position: relative;
+}
+
+
+.crear-partida-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 13px;
+  background-image: 
+    
+    radial-gradient(circle at 40% 40%, rgba(139, 69, 19, 0.1) 1px, transparent 2px),
+    radial-gradient(circle at 60% 20%, rgba(160, 82, 45, 0.1) 1px, transparent 2px);
+  pointer-events: none;
+}
+
+
+.crear-partida-btn:hover {
+  background: 
+    
+    radial-gradient(circle at 85% 15%, rgba(139, 0, 0, 0.9) 3px, transparent 4px),
+    radial-gradient(circle at 20% 80%, rgba(139, 0, 0, 0.7) 2px, transparent 3px),
+    radial-gradient(circle at 70% 85%, rgba(100, 0, 0, 0.8) 4px, transparent 5px),
+    radial-gradient(circle at 15% 30%, rgba(139, 0, 0, 0.6) 2px, transparent 3px),
+    
+    linear-gradient(135deg, #F6E6BE 0%, #E8D5A5 30%, #D6C59E 70%, #C6B288 100%);
+  
+  transform: translateY(-1px);
+  box-shadow: 
+    0 6px 12px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+
+.crear-partida-btn:active {
+  transform: translateY(0);
+  box-shadow: 
+    0 2px 4px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+
+.crear-partida-btn:disabled {
+  background: 
+    
+    radial-gradient(circle at 85% 15%, rgba(100, 100, 100, 0.5) 3px, transparent 4px),
+    radial-gradient(circle at 20% 80%, rgba(100, 100, 100, 0.3) 2px, transparent 3px),
+    
+    linear-gradient(135deg, #E0E0E0 0%, #D0D0D0 100%);
+  
+  color: #888;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.crear-partida-btn:disabled:hover {
+  background: 
+    radial-gradient(circle at 85% 15%, rgba(100, 100, 100, 0.5) 3px, transparent 4px),
+    radial-gradient(circle at 20% 80%, rgba(100, 100, 100, 0.3) 2px, transparent 3px),
+    linear-gradient(135deg, #E0E0E0 0%, #D0D0D0 100%);
+  transform: none;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+
+.btn-icon {
+  
+  background: rgba(60, 36, 21, 0.8);
+  color: #F4E4BC;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: bold;
+  line-height: 1;
+  
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+
+.btn-text {
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  
+  text-shadow: 
+    1px 1px 1px rgba(0, 0, 0, 0.3),
+    0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+
+@media (max-width: 768px) {
+  .crear-partida-btn {
+    padding: 12px 24px;
+    font-size: 14px;
+    min-height: 44px;
+  }
+  
+  .btn-icon {
+    width: 20px;
+    height: 20px;
+    font-size: 16px;
+  }
+}

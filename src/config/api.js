@@ -6,14 +6,18 @@ const API_CONFIG = {
       REGISTER: "/player/register",
     },
     GAME: {
-      CREATE: "/game/create",
-      JOIN: "/game/join",
-      LIST: "/game/list",
+      CREATE: "/game/create-game",
+      JOIN: "/game/join-game",
+      LIST: "/game/list-games",
       START: "/game/start",
     },
     HAND: {
       GET: "/hand/get",
       DISCARD: "/hand/discard",
+    },
+    LOBBY: {
+      STATE: (gameId) => `/game/lobby/${gameId}`,
+      WS: (gameId) => `ws://127.0.0.1:8000/game/ws/${gameId}`,
     },
   },
 };

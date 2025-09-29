@@ -26,14 +26,17 @@ export default function GameForm () {
             return;
         }
         try {
+            const player_ID = parseInt(localStorage.getItem("player_id"), 10);
             const gameData = {
-                name: gameName,
+                player_id: player_ID,
                 max_players: players,
                 private: false
             };
             const data = await gameService.create(gameData);
+            localStorage.setItem("partida_id", data.id);
+            localStorage.setItem("maxPlayer", gameData.max_players);
             console.log("partida registrada", data);
-            navigate("/lobby");
+            navigate(`/lobby/${data.id}`);
         } catch (err) {
         setError(err.message);
         console.error(err);
