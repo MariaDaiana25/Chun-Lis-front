@@ -9,11 +9,16 @@ const API_CONFIG = {
       CREATE: "/game/create-game",
       JOIN: "/game/join-game",
       LIST: "/game/list-games",
-      START: "/game/start",
+      START: "/game/start-game/{game_id}",   // ← usa {game_id}
+      END_TURN: "/game/end-turn",
     },
     HAND: {
-      GET: "/hand/get",
-      DISCARD: "/hand/discard",
+      GET: "/game/{game_id}/players/{player_id}/cards",
+      DISCARD: "/game/discard-card",
+    },
+    CARDS: {
+      DRAW_FROM_DECK: (gameId) => `/game/${gameId}/deck/draw`,
+      DRAW_SPECIFIC: "/game/draw-card",
     },
     LOBBY: {
       STATE: (gameId) => `/game/lobby/${gameId}`,

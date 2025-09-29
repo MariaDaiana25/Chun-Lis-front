@@ -7,24 +7,15 @@ import TableCenter from "../components/TableCenter.jsx";
 import PlayerHand from "../components/PlayerHand.jsx";
 import Card from "../components/Card.jsx";
 
-/* =========================
-   Ajustes de mano
-   ========================= */
-const HAND_TARGET = 6;            // tamaño objetivo de mano
-const AUTO_FILL_ON_ENTER = false; // reponer del mazo real, sin mock
+const HAND_TARGET = 6;
+const AUTO_FILL_ON_ENTER = false;
 
 const toText = (v) =>
   v == null ? "" : typeof v === "string" ? v : (v.message ?? v.detail ?? String(v));
 
-export default function Mesa({
-  opponents = 1,
-  gameId: gameIdProp,     // opcional por props
-  playerId: playerIdProp, // opcional por props
-}) {
-  // ids por URL o props
+export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
 
-  // helper: primer valor numérico válido
   const firstFinite = (...vals) => {
     for (const v of vals) {
       const n = v == null ? NaN : Number(v);
@@ -33,11 +24,9 @@ export default function Mesa({
     return NaN;
   };
 
-  // gameId con fallback a localStorage("partida_id")
   const gameId =
     String(gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? "") || "";
 
-  // playerId numérico con fallback a localStorage("player_id")
   const playerId = firstFinite(
     playerIdProp,
     pUrl,
@@ -45,26 +34,24 @@ export default function Mesa({
     Number(localStorage.getItem("player_id"))
   );
 
-  const K = Math.max(1, Math.min(opponents, 5));
+  // 🔹 maxPlayers desde localStorage
+  const storedMaxPlayers = Number(localStorage.getItem("maxPlayer"));
+  const rivalsCount = Number.isFinite(storedMaxPlayers) ? storedMaxPlayers - 1 : 1;
+  const K = Math.max(1, Math.min(rivalsCount, 5));
 
-  // Estado
   const [myHand, setMyHand] = useState([]);
-  const [selected, setSelected] = useState([]); // ← SOLO IDs
-  const [mySecrets] = useState(["S1", "S2", "S3"]); // decorativo
+  const [selected, setSelected] = useState([]);
+  const [mySecrets] = useState(["S1", "S2", "S3"]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [remainingDeck, setRemainingDeck] = useState(() => {
-  const raw = localStorage.getItem(`deck_remaining_${gameId}`);
-  if (raw == null) return null;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : null;
-  });
+  const [remainingDeck, setRemainingDeck] = useState(null);
 
-  // ==== helpers contador de mazo (localStorage + estado) ====
+  // 🔹 Nuevo estado para saber quién tiene el turno
+  const [currentTurnPlayerId, setCurrentTurnPlayerId] = useState(null);
+
   function setDeckRemainingLS(id, remaining) {
     setRemainingDeck(remaining);
     localStorage.setItem(`deck_remaining_${id}`, String(remaining));
-    // por si otros componentes escuchan
     window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
   }
 
@@ -74,61 +61,59 @@ export default function Mesa({
     window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining: null } }));
   }
 
-  // ======== START SAFE ========
   async function ensureGameStarted() {
     if (!gameId) return;
     const flagKey = `game_started_${gameId}`;
-    const startedFlag = localStorage.getItem(flagKey);
-    if (startedFlag === "true") return;
+    if (localStorage.getItem(flagKey) === "true") return;
 
     try {
-      // ajustá si tu endpoint real es /game/start-game/{id}
-      await gameService.start?.({ game_id: String(gameId), host_id: Number(playerId) });
+      await gameService.start({ game_id: String(gameId), host_id: Number(playerId) });
       localStorage.setItem(flagKey, "true");
     } catch (err) {
       const msg = (err?.message || "").toLowerCase();
-      if (err?.status === 400 || err?.status === 409 || msg.includes("ya ha") || msg.includes("ya está")) {
+      if (msg.includes("ya ha") || msg.includes("ya está") || err?.status === 409) {
         localStorage.setItem(flagKey, "true");
       } else {
-        console.warn("No se pudo marcar started (continúo):", err);
+        console.warn("No se pudo iniciar la partida:", err);
+        throw err;
       }
     }
   }
 
-  // normalizar cartas del back (HandResponse.cards = list[str] o lista de objetos)
   function normalizeCards(raw) {
     const arr = Array.isArray(raw) ? raw : [];
-    return arr.map((c, i) =>
-      typeof c === "string"
-        ? { id: String(c).trim(), t: String(c).trim(), fromServer: true }
-        : {
-            id: String(c.id ?? c.uid ?? c.codigo ?? `c_${i}`).trim(),
-            t:  String(c.t  ?? c.name ?? c.label  ?? c.codigo ?? `C${i + 1}`).trim(),
-            fromServer: true,
-          }
-    );
+    return arr.map((c, i) => {
+      const serverId =
+        typeof c === "string"
+          ? String(c).trim()
+          : String(c.id ?? c.uid ?? c.codigo ?? `c_${i}`).trim();
+
+      const label =
+        typeof c === "string"
+          ? String(c).trim()
+          : String(c.t ?? c.name ?? c.label ?? c.codigo ?? `C${i + 1}`).trim();
+
+      return {
+        id: `${serverId}::${i}`,
+        serverId,
+        t: label,
+        fromServer: true,
+      };
+    });
   }
 
-  /** GET del back y seteo de mano */
   async function loadCards() {
-    if (!gameId || !Number.isFinite(playerId)) {
-      setError("Falta gameId o playerId.");
-      return 0;
-    }
-    setLoading(true); setError("");
+    if (!gameId || !Number.isFinite(playerId)) return 0;
+    setLoading(true);
+    setError("");
     try {
-      const data = await handService.get({ gameId, playerId });
+      const data = await handService.get(Number(playerId), String(gameId));
       const normalized = normalizeCards(data?.cards);
-      setMyHand(normalized);
+      const sliced = normalized.slice(0, HAND_TARGET);
+      setMyHand(sliced);
       setSelected([]);
-      return normalized.length;
+      return sliced.length;
     } catch (e) {
-      if (e?.status === 404 && /Mano no encontrada/i.test(e.message || "")) {
-        setMyHand([]);
-        setSelected([]);
-        setError("");
-        return 0;
-      }
       setError(toText(e));
       return 0;
     } finally {
@@ -136,51 +121,31 @@ export default function Mesa({
     }
   }
 
-  /** Roba del mazo hasta HAND_TARGET o hasta que no quede mazo (versión con contador local) */
   async function autoReponer() {
     if (!gameId || !Number.isFinite(playerId)) return;
-
     try {
-      let safety = 20;                // evita loops infinitos
-      let currentLen = myHand.length; // usar contador local, no el estado React
+      let safety = 20;
+      let currentLen = myHand.length;
 
       while (safety-- > 0 && currentLen < HAND_TARGET) {
         await ensureGameStarted();
-
         const res = await cardService.drawFromDeck({ gameId, playerId });
-        // logs útiles de diagnóstico
-        console.log("[drawFromDeck]", {
-          added_card: res?.added_card,
-          remaining_deck: res?.remaining_deck,
-          before: currentLen
-        });
-
         const normalized = normalizeCards(res?.player_hand);
-        setMyHand(normalized);
-        currentLen = normalized.length;
+        const sliced = normalized.slice(0, HAND_TARGET);
+        setMyHand(sliced);
+        currentLen = sliced.length;
 
         if (typeof res?.remaining_deck === "number") {
           setDeckRemainingLS(gameId, res.remaining_deck);
-          if (res.remaining_deck <= 0) {
-            console.warn("Mazo vacío, no se puede seguir reponiendo.");
-            break;
-          }
+          if (res.remaining_deck <= 0) break;
         }
-
         if (currentLen >= HAND_TARGET) break;
       }
     } catch (e) {
-      const msg = e?.message || toText(e);
-      if (/No hay cartas en el mazo/i.test(msg)) {
-        console.warn("Mazo vacío.");
-        setDeckRemainingLS(gameId, 0);
-      } else {
-        setError(msg);
-      }
+      setError(toText(e));
     }
   }
 
-  // Al entrar: asegurar started -> cargar mano -> reponer si falta
   const didInitRef = useRef(false);
   useEffect(() => {
     if (didInitRef.current) return;
@@ -191,23 +156,22 @@ export default function Mesa({
         setError("Falta gameId o playerId.");
         return;
       }
-      await ensureGameStarted();
+      try {
+        await ensureGameStarted();
+      } catch {}
       const count = await loadCards();
       if (!AUTO_FILL_ON_ENTER && count < HAND_TARGET) {
-        await autoReponer(); // del mazo real
+        await autoReponer();
       }
     })();
 
-    // limpiar contador si cambia de partida
     return () => clearDeckRemainingLS(gameId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, playerId]);
 
-  // selección: solo ids (acá tus ids son el texto de la carta)
-  const toggle = (id) =>
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const toggle = (uid) =>
+    setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
 
-  // POST /game/discard-card → { game_id, player_id, card_ids }
   async function onDescartar() {
     if (!gameId || !Number.isFinite(playerId)) {
       setError("No hay partida o jugador activo para descartar.");
@@ -218,50 +182,67 @@ export default function Mesa({
       return;
     }
 
-    // Solo descartar cartas REALES (del servidor)
-    const serverIds = selected
-      .map((sel) => myHand.find((c) => c.id === sel))
-      .filter((c) => c?.fromServer)
-      .map((c) => String(c.id).trim());
+    const cardsToDiscard = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer);
 
-    if (serverIds.length === 0) {
+    if (!cardsToDiscard.length) {
       setError("No podés descartar cartas de relleno.");
       return;
     }
 
-    setLoading(true); setError("");
+    setLoading(true);
+    setError("");
     try {
       await ensureGameStarted();
-      await handService.discard({ gameId, playerId, card_ids: serverIds });
+      for (const card of cardsToDiscard) {
+        await handService.discard({
+          gameId,
+          playerId,
+          card_ids: [String(card.serverId)],
+        });
+      }
       setSelected([]);
       const count = await loadCards();
       if (count < HAND_TARGET) {
         await autoReponer();
       }
     } catch (e) {
-      setError(e?.message || toText(e)); // ej: "No es tu turno", "No posees la carta"
+      setError(toText(e));
     } finally {
       setLoading(false);
     }
   }
 
-  // Reponer manual (si dejás botón visible desde PlayerHand)
   async function onReponer() {
-    await ensureGameStarted();
-    await autoReponer();
+    try {
+      await ensureGameStarted();
+      await autoReponer();
+    } catch (e) {
+      setError(toText(e));
+    }
   }
 
-  /* =========================
-     WebSocket de la partida
-     ========================= */
+  // 🔹 Nuevo: finalizar turno
+  async function onEndTurn() {
+    try {
+      const res = await gameService.endTurn({ gameId, playerId });
+      console.log("Turno finalizado:", res);
+      if (res?.current_turn_player_id) {
+        setCurrentTurnPlayerId(res.current_turn_player_id);
+      }
+    } catch (e) {
+      setError(toText(e));
+    }
+  }
+
   const wsRef = useRef(null);
   const reloadTimerRef = useRef(null);
 
   function buildWsUrl() {
     const httpBase = API_CONFIG.BASE_URL || "http://127.0.0.1:8000";
     const wsBase = httpBase.replace(/^http/i, "ws");
-
-    return `${wsBase}/ws/${encodeURIComponent(gameId)}`;
+    return `${wsBase}/game/ws/${encodeURIComponent(gameId)}`;
   }
 
   function scheduleReload(delay = 120) {
@@ -273,84 +254,64 @@ export default function Mesa({
 
   useEffect(() => {
     if (!gameId) return;
-
     const url = buildWsUrl();
     const ws = new WebSocket(url);
     wsRef.current = ws;
 
     ws.onmessage = (evt) => {
       try {
-        const msg = JSON.parse(evt.data);
+        const raw = JSON.parse(evt.data);
+        const evtType = raw?.event ?? raw?.type;
+        const payload = raw?.payload ?? raw;
 
-        if (msg?.event === "draw_from_deck") {
-          if (typeof msg?.remaining_in_deck === "number") {
-            setDeckRemainingLS(gameId, msg.remaining_in_deck);
-          }
-          if (Number(msg?.player_id) === Number(playerId)) {
-            scheduleReload(80);
-          }
+        if (evtType === "turn_changed") {
+          setCurrentTurnPlayerId(payload?.current_turn_player_id);
         }
 
-        if (msg?.event === "discard_cards") {
-          if (Number(msg?.player_id) === Number(playerId)) {
+        if (evtType === "draw_from_deck" || evtType === "discard_cards") {
+          if (Number(payload?.player_id) === Number(playerId)) {
             scheduleReload(80);
           }
+          if (typeof payload?.remaining_in_deck === "number") {
+            setDeckRemainingLS(gameId, payload.remaining_in_deck);
+          }
         }
-      } catch { /* ignore non-JSON */ }
+      } catch {}
     };
 
-    ws.onclose = () => { wsRef.current = null; };
+    ws.onclose = () => {
+      wsRef.current = null;
+    };
 
     return () => {
-      if (reloadTimerRef.current) {
-        clearTimeout(reloadTimerRef.current);
-        reloadTimerRef.current = null;
-      }
-      try { ws.close(); } catch {}
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+      try {
+        ws.close();
+      } catch {}
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, playerId]);
 
-  // Rivales (igual)
   const seatMap = {
-    1: [{ name: "J2", dx:   0, dy: -30, rot: 180 }],
-    2: [
-      { name: "J2", dx:   0, dy: -30, rot: 180 },
-      { name: "J3", dx: -60, dy: -30, rot: 180 },
-    ],
-    3: [
-      { name: "J2", dx:   0, dy: -30, rot: 180 },
-      { name: "J3", dx: -60, dy: -30, rot: 180 },
-      { name: "J4", dx:  60, dy: -30, rot: 180 },
-    ],
-    4: [
-      { name: "J2", dx:   0, dy: -30, rot: 180 },
-      { name: "J3", dx: -60, dy: -30, rot: 180 },
-      { name: "J4", dx:  60, dy: -30, rot: 180 },
-      { name: "J5", dx: -60, dy:  30, rot: 0 },
-    ],
-    5: [
-      { name: "J2", dx:   0, dy: -30, rot: 180 },
-      { name: "J3", dx: -60, dy: -30, rot: 180 },
-      { name: "J4", dx:  60, dy: -30, rot: 180 },
-      { name: "J5", dx: -60, dy:  30, rot: 0 },
-      { name: "J6", dx:  60, dy:  30, rot: 0 },
-    ],
+    1: [{ name: "J2", dx: 0, dy: -30, rot: 180 }],
   };
   const rivals = seatMap[K] || [];
-
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
   const disableDiscard = !gameId || !Number.isFinite(playerId) || selected.length === 0;
+
+  if (!gameId || !Number.isFinite(playerId)) {
+    return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
+  }
+  if (error) {
+    return <div style={{ padding: 20, color: "crimson" }}>Error: {error}</div>;
+  }
 
   return (
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill">
-
-          {/* Centro con contador sobre MAZO */}
           <TableCenter remainingDeck={remainingDeck} />
 
-          {/* Rivales */}
           {rivals.map((r, idx) => (
             <div
               key={idx}
@@ -361,7 +322,7 @@ export default function Mesa({
                 transform: `translate(-50%, -50%) translate(${r.dx}vmin, ${r.dy}vmin) rotate(${r.rot}deg)`,
               }}
             >
-              <OpponentHud name={r.name} rot={r.rot} />
+              <OpponentHud name={r.name} rot={r.rot} isTurn={false} />
             </div>
           ))}
 
@@ -378,33 +339,52 @@ export default function Mesa({
             loading={loading}
             errorText={toText(error)}
           />
+
+          {/* 🔹 Botón Finalizar Turno visible solo si es tu turno */}
+          {Number(currentTurnPlayerId) === Number(playerId) && (
+            <button
+              onClick={onEndTurn}
+              className="end-turn-button"
+              style={{
+                marginTop: "1rem",
+                padding: "0.5rem 1rem",
+                background: "crimson",
+                color: "white",
+                border: "none",
+                borderRadius: "8px",
+              }}
+            >
+              Finalizar Turno
+            </button>
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-/* ====== HUD del oponente ====== */
-const OPP_HAND_W = 96;
-const OPP_HAND_H = 132;
-const OPP_SECRET_W = 84;
-const OPP_SECRET_H = 120;
-const OPP_SECRET_COUNT = 3;
-
-function OpponentHud({ name, rot = 0 }) {
+function OpponentHud({ name, rot = 0, isTurn }) {
   const innerRot = -rot;
   return (
-    <div className="opp-hud">
-      <div className="hand" style={{ transform: "none" }}>
-        <Card label="" w={OPP_HAND_W} h={OPP_HAND_H} innerRot={innerRot} />
+    <div
+      className="opp-hud"
+      style={{
+        border: isTurn ? "3px solid gold" : "none",
+        borderRadius: "12px",
+        padding: "4px",
+      }}
+    >
+      <div className="hand">
+        <Card label="" w={96} h={132} innerRot={innerRot} />
       </div>
-      <div className="secrets" style={{ transform: "none", gap: 8, display: "flex", justifyContent: "center" }}>
-        {Array.from({ length: OPP_SECRET_COUNT }).map((_, i) => (
-          <Card key={i} label="S" w={OPP_SECRET_W} h={OPP_SECRET_H} innerRot={innerRot} />
+      <div className="secrets" style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Card key={i} label="S" w={84} h={120} innerRot={innerRot} />
         ))}
       </div>
       <div className="name-tag" style={{ transform: `rotate(${innerRot}deg)`, marginTop: 4 }}>
         {name}
+        {isTurn && " ⭐"}
       </div>
     </div>
   );
