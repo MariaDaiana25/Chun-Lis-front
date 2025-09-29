@@ -142,18 +142,47 @@ export const handService = {
    * @param {string[]} discardData.card_ids - IDs de las cartas a descartar
    * @returns {Promise<Object>} Resultado del descarte
    */
-  async discard(discardData) {
-    return await makeRequest(API_CONFIG.ENDPOINTS.HAND.DISCARD, {
-      method: 'POST',
-      body: JSON.stringify(discardData),
+async discard({ gameId, playerId, cards, card_ids, signal }) {
+    const ids = (card_ids ?? cards ?? []).map((v) =>
+      v && typeof v === "object" ? String(v.id) : String(v)
+    );
+
+    return makeRequest(API_CONFIG.ENDPOINTS.HAND.DISCARD, {
+      method: "POST",
+      body: {
+        game_id: String(gameId),
+        player_id: Number(playerId),
+        card_ids: ids,
+      },
+      signal,
     });
   },
 };
 
-// Servicio principal que exporta todos los servicios
-const apiService = {
-  game: gameService,
-  hand: handService,
+/** ====== Servicios de Cartas (mazo) ====== */
+export const cardService = {
+  /** POST /game/{game_id}/deck/draw  body: { player_id } */
+  async drawFromDeck({ gameId, playerId, signal }) {
+    return makeRequest(API_CONFIG.ENDPOINTS.CARDS.DRAW_FROM_DECK(gameId), {
+      method: "POST",
+      body: { player_id: Number(playerId) },
+      signal,
+    });
+  },
+
+  /** POST /game/draw-card  body: { game_id, player_id, card_ids } */
+  async drawSpecific({ gameId, playerId, card_ids, signal }) {
+    return makeRequest(API_CONFIG.ENDPOINTS.CARDS.DRAW_SPECIFIC, {
+      method: "POST",
+      body: {
+        game_id: String(gameId),
+        player_id: Number(playerId),
+        card_ids: (card_ids ?? []).map(String),
+      },
+      signal,
+    });
+  },
 };
 
+const apiService = { game: gameService, hand: handService, cards: cardService };
 export default apiService;

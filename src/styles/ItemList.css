@@ -1,0 +1,334 @@
+.item-list-container {
+  max-width: 600px; 
+  width: 100%;
+  margin: 20px auto;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+  padding: 0;
+  min-height: auto;
+}
+
+
+.item-list {
+  list-style: none;
+  padding: 30px; 
+  margin: 0;
+  background-image: var(--rcover);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+  min-height: 400px;
+  position: relative;
+  overflow: hidden;
+}
+
+
+.list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background-color: rgba(139, 69, 19, 0.1);
+  border-bottom: 1px solid rgba(139, 69, 19, 0.15);
+  transition: all 0.3s ease;
+  margin-bottom: 3px;
+  border-radius: 6px;
+}
+
+
+.list-item:hover {
+  background-color: rgba(139, 69, 19, 0.2);
+  border-color: #4CAF50;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.list-item:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+}
+
+.item-content {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+}
+
+
+.item-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: rgba(220, 188, 127, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 18px;
+  color: #3c2e1f;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  min-width: 36px;
+}
+
+
+.item-text {
+  font-size: 16px;
+  color: #3c2e1f;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.5);
+}
+
+
+.checkbox-container {
+  position: relative;
+  cursor: pointer;
+  user-select: none;
+}
+
+
+.checkbox-input {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+  height: 0;
+  width: 0;
+}
+
+
+.checkmark {
+  height: 26px;
+  width: 26px;
+  background-color: rgba(255, 255, 255, 0.9);
+  border: 2px solid rgba(139, 69, 19, 0.3);
+  border-radius: 8px;
+  display: inline-block;
+  margin-right: 12px;
+  position: relative;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+
+.checkbox-container:hover .checkmark {
+  border-color: #f6615c;
+  background-color: rgba(255, 255, 255, 1);
+}
+
+
+.checkbox-input:checked ~ .checkmark {
+  background-color: #d30303;
+  border-color:#d30303;
+}
+
+
+.checkmark:after {
+  content: "";
+  position: absolute;
+  display: none;
+}
+
+
+.checkbox-input:checked ~ .checkmark:after {
+  display: block;
+}
+
+
+.checkbox-container .checkmark:after {
+  left: 8px;
+  bottom: 6px;
+  top: 3px;
+  width: 6px;
+  height: 11px;
+  border: solid white;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* Estados de carga y error mejorados */
+.loading, .error {
+  text-align: center;
+  padding: 40px 20px;
+  font-size: 16px;
+  color: #666;
+}
+
+.error {
+  color: #d32f2f;
+  background-color: rgba(255, 235, 238, 0.8);
+  border: 1px solid #ffcdd2;
+  border-radius: 8px;
+  margin: 20px;
+}
+
+/* Información del juego mejorada */
+.game-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.game-details {
+  font-size: 13px;
+  color: #5a4a3a;
+  font-weight: 500;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.3);
+}
+
+/* Lista de jugadores */
+.players-list {
+  display: block;
+  font-size: 11px;
+  color: #6b5b4f;
+  margin-top: 2px;
+  font-style: italic;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.5);
+}
+
+/* Botón de unirse mejorado */
+.join-btn {
+  background: linear-gradient(135deg, #4CAF50, #45a049);
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: all 0.3s ease;
+  min-width: 80px;
+  box-shadow: 0 2px 8px rgba(76, 175, 80, 0.3);
+}
+
+.join-btn:hover {
+  background: linear-gradient(135deg, #45a049, #3d8b40);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
+}
+
+.join-btn:active {
+  background: linear-gradient(135deg, #3d8b40, #2e7d32);
+  transform: translateY(0);
+}
+
+/* Estado del juego cuando no se puede unir */
+.game-status {
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  background-color: rgba(245, 245, 245, 0.9);
+  color: #666;
+  min-width: 80px;
+  text-align: center;
+  border: 1px solid rgba(139, 69, 19, 0.2);
+}
+
+/* Controles de la lista */
+.list-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 15px 10px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(139, 69, 19, 0.2);
+}
+
+.refresh-btn {
+  background: linear-gradient(135deg, #2196F3, #1976D2);
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(33, 150, 243, 0.3);
+}
+
+.refresh-btn:hover {
+  background: linear-gradient(135deg, #1976D2, #1565C0);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(33, 150, 243, 0.4);
+}
+
+/* Indicador de conexión WebSocket */
+.connection-status {
+  font-size: 12px;
+  color: #4CAF50;
+  padding: 6px 12px;
+  background-color: rgba(240, 248, 240, 0.9);
+  border-radius: 6px;
+  border: 1px solid #4CAF50;
+  font-weight: 500;
+  text-shadow: none;
+  box-shadow: 0 2px 4px rgba(76, 175, 80, 0.2);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .list-item {
+    flex-direction: column;
+    gap: 10px;
+    align-items: stretch;
+    padding: 16px;
+  }
+  
+  .item-content {
+    justify-content: center;
+    text-align: center;
+  }
+  
+  .join-btn, .game-status {
+    width: 100%;
+    text-align: center;
+  }
+  
+  .list-controls {
+    flex-direction: column;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .item-list-container {
+    max-width: 100%;
+    margin: 10px;
+  }
+  
+  .item-list {
+    padding: 20px 15px;
+    min-height: 350px;
+  }
+
+  .list-item {
+    padding: 14px 16px;
+  }
+
+  .item-text {
+    font-size: 15px;
+  }
+  
+  .item-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+  
+  .checkmark {
+    height: 24px;
+    width: 24px;
+  }
+
+  .join-btn, .refresh-btn {
+    padding: 10px 16px;
+    font-size: 14px;
+  }
+
+  .connection-status {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+}
