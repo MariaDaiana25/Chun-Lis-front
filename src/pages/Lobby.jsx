@@ -36,7 +36,6 @@ export default function Lobby () {
       console.log("Mensaje WS:", data);
     if (data.event === "game_started") {
       console.log("Partida iniciada, redirigiendo a la mesa...");
-      navigate("/mesa");  // redirige a todos los jugadores
   }
   };
   ws.onerror = (err) => console.error("❌ Error WS:", err);
@@ -55,7 +54,9 @@ const handleSubmit = (e) => {
   // Avisamos al backend que queremos empezar la partida
   if (socket) {
     socket.send(JSON.stringify({ type: "START_GAME" }));
-    navigate("/mesa");
+    if (count == maxPlayers) {
+      navigate("/mesa");
+    }
   }
   };
 
