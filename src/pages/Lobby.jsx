@@ -29,15 +29,15 @@ export default function Lobby () {
     const data = JSON.parse(event.data);
     // acá podés actualizar estado con lo que mande el backend
     if (data.event === "player_joined") {
-      console.log("entro al if");
-      setPlayers(prev => {
-      if (prev.includes(data.player)) return prev;
-        return [...prev, data.player];
-      });
+        setPlayers(data.players);
         setCount(data.count);
         setHost(data.host);
       }
       console.log("Mensaje WS:", data);
+    if (data.event === "game_started") {
+      console.log("Partida iniciada, redirigiendo a la mesa...");
+      navigate("/mesa");  // redirige a todos los jugadores
+  }
   };
   ws.onerror = (err) => console.error("❌ Error WS:", err);
   ws.onclose = () => console.log("⚠️ WS cerrado");
@@ -54,9 +54,9 @@ const handleSubmit = (e) => {
   console.log("host:", JSON.stringify(host));
   // Avisamos al backend que queremos empezar la partida
   if (socket) {
-  socket.send(JSON.stringify({ type: "START_GAME" }));
+    socket.send(JSON.stringify({ type: "START_GAME" }));
+    navigate("/mesa");
   }
-  navigate("/mesa");
   };
 
   return (
@@ -64,7 +64,7 @@ const handleSubmit = (e) => {
         <div className="lobby-container">
             <h1 className="lobby-title">Lobby de la Partida</h1>
             <h2 className="lobby-title"> Jugadores Unidos {count} de {maxPlayers}</h2>
-            <button className="start-button" type="submit">
+            <button className="start-button" type="button" onClick={handleSubmit}>
                 Iniciar Partida
             </button>
         </div>
