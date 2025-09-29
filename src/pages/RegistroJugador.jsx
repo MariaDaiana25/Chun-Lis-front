@@ -49,7 +49,7 @@ export default function RegistroJugador() {
       localStorage.setItem("player_id", data.id);
       localStorage.setItem("player_name", data.name);
       
-      navigate("/partidas");
+      navigate("/listarpartida");
     } catch (err) {
       console.error("Error al registrar jugador:", err);
       
