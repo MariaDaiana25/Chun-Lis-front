@@ -1,26 +1,29 @@
 import React from "react";
 import Card from "./Card.jsx";
 
-/**
- * HUD inferior: muestra mano, secretos y controles.
- * Recibe todo por props para no tocar la lógica de Mesa.jsx
- */
 export default function PlayerHand({
-  hand = [],               // [{id,t}]
-  selectedIds = [],        // [id]
+  hand = [],
+  selectedIds = [],
   onToggle = () => {},
   secrets = ["S1", "S2", "S3"],
+
   onDescartar = () => {},
   onReponer = () => {},
-  needToFull = 0,          // cuántas faltan para llegar a 6
-  disableDiscard = false,  // ej: !gameId || !Number.isFinite(playerId)
+  onPassAction = () => {},
+  onEndTurn = () => {},
+
+  needToFull = 0,
+  disableDraw = false,
+  disablePass = false,
+  disableDiscard = false,
+  disableEndTurn = false,
   loading = false,
   errorText = "",
 }) {
   return (
     <div className="hud-bottom hud-tight">
       <div style={{ minHeight: 18, color: "#f0eade" }}>
-        {loading ? "Cargando..." : errorText}
+        {loading ? "Cargando..." : (errorText || "")}
       </div>
 
       <div className="hand my-hand" style={{ transform: "scale(0.86)" }}>
@@ -42,17 +45,38 @@ export default function PlayerHand({
         ))}
       </div>
 
-      <div className="controls">
+      <div className="controls" style={{ gap: 8 }}>
         <button
-          disabled={!selectedIds.length || disableDiscard}
-          onClick={onDescartar}
+          onClick={onReponer}
+          disabled={disableDraw}
+          title="Robar carta (acción principal)"
         >
-          Descartar ({selectedIds.length})
+          Robar {needToFull > 0 ? `(+${needToFull})` : ""}
         </button>
-        <button onClick={onReponer} disabled={needToFull === 0}>
-          Reponer {needToFull ? `(+${needToFull})` : ""}
+
+        <button
+          onClick={onPassAction}
+          disabled={disablePass}
+          title="Pasar acción principal (luego debes descartar)"
+        >
+          Pasar acción
         </button>
-        <button>Pasar turno</button>
+
+        <button
+          onClick={onDescartar}
+          disabled={disableDiscard || selectedIds.length === 0}
+          title="Descartar cartas seleccionadas"
+        >
+          Descartar {selectedIds.length ? `(${selectedIds.length})` : ""}
+        </button>
+
+        <button
+          onClick={onEndTurn}
+          disabled={disableEndTurn}
+          title="Finalizar tu turno"
+        >
+          Finalizar Turno
+        </button>
       </div>
     </div>
   );
