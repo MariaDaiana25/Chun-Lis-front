@@ -35,11 +35,12 @@ export default function GameForm () {
             const data = await gameService.create(gameData);
             localStorage.setItem("partida_id", data.id);
             localStorage.setItem("maxPlayer", gameData.max_players);
+            localStorage.setItem("is_host", "true"); // AGREGADO: Marcar como host
             console.log("partida registrada", data);
             navigate(`/lobby/${data.id}`);
         } catch (err) {
-        setError(err.message);
-        console.error(err);
+            setError(err.message);
+            console.error(err);
         }
     };
 

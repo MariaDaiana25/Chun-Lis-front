@@ -19,6 +19,7 @@ export default function PlayerHand({
   disableEndTurn = false,
   loading = false,
   errorText = "",
+  isMyTurn = true,
 }) {
   return (
     <div className="hud-bottom hud-tight">
@@ -64,8 +65,8 @@ export default function PlayerHand({
 
         <button
           onClick={onDescartar}
-          disabled={disableDiscard || selectedIds.length === 0}
-          title="Descartar cartas seleccionadas"
+          disabled={disableDiscard || selectedIds.length === 0 || !isMyTurn}
+          title={!isMyTurn ? "No es tu turno" : "Descartar cartas seleccionadas"}
         >
           Descartar {selectedIds.length ? `(${selectedIds.length})` : ""}
         </button>

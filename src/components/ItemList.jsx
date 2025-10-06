@@ -74,18 +74,21 @@ const ItemList = () => {
 
   const handleJoinGame = async (gameId) => {
     try {
-      // Obtener nombre del jugador
-/*       const playerName = prompt('Ingresa tu nombre:');
-      if (!playerName || playerName.trim() === '') {
-        alert('Debes ingresar un nombre válido');
+      // Verificar que el jugador esté registrado
+      const playerId = localStorage.getItem("player_id");
+      if (!playerId) {
+        alert('Debes registrarte primero antes de unirte a una partida');
         return;
-      } */
-        const playerName = localStorage.getItem("player_id");
+      }
 
       // Intentar unirse a la partida
-      const response = await httpService.joinGame(gameId, playerName.trim());
+      const response = await httpService.joinGame(gameId);
       
       if (response) {
+        // AGREGADO: Marcar que NO es host (se unió a partida existente)
+        localStorage.setItem("is_host", "false");
+        localStorage.setItem("partida_id", gameId);
+        
         // Conexión exitosa - conectar WebSocket para recibir actualizaciones en tiempo real
         wsService.connect(gameId);
         setConnectedGameId(gameId);
@@ -95,10 +98,8 @@ const ItemList = () => {
         
         alert(`Te uniste exitosamente a la partida!`);
         
-        // Opcional: Redirigir a la pantalla de juego
-        // window.location.href = `/game/${gameId}`;
-    }
-    navigate(`/lobby/${gameId}`);
+        navigate(`/lobby/${gameId}`);
+      }
     } catch (err) {
       console.error('Error joining game:', err);
       
@@ -110,7 +111,6 @@ const ItemList = () => {
       
       alert(errorMessage);
     }
-    
   };
 
   if (loading) {
