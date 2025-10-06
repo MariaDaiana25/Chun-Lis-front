@@ -1,8 +1,10 @@
 const createWSService = () => {
     let ws = null;
     let isConnected = false;
-    // CORREGIDA: URL base para WebSocket debe apuntar al backend
-    const wsBaseUrl = import.meta.env.VITE_WS_URI || 'ws://localhost:8000/game/ws';
+    let reconnectAttempts = 0;
+    const maxReconnectAttempts = 3;
+    let reconnectTimeout = null;
+    
     const listeners = {};
   
     const emit = (event, data) => {
@@ -11,45 +13,84 @@ const createWSService = () => {
       }
     };
   
-    // MODIFICADA: Ahora acepta un game_id para conectarse a una partida específica
     const connect = (gameId) => {
       try {
-        const wsUrl = `${wsBaseUrl}/${gameId}`;
+        if (reconnectTimeout) {
+          clearTimeout(reconnectTimeout);
+          reconnectTimeout = null;
+        }
+
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          console.log('WebSocket ya conectado');
+          return;
+        }
+
+        if (ws) {
+          ws.close();
+          ws = null;
+        }
+
+        const playerName = localStorage.getItem("player_name");
+        if (!playerName || playerName.trim() === "") {
+          console.error("No player name found in localStorage");
+          emit('error', { error: new Error("Player name not found") });
+          return;
+        }
+        
+        // CAMBIADO: URL correcta que coincide con tu endpoint /game/ws/
+        const wsUrl = `ws://localhost:8000/game/ws/${gameId}?name=${encodeURIComponent(playerName)}`;
+        console.log('🔌 Conectando WebSocket a:', wsUrl);
+        
         ws = new WebSocket(wsUrl);
         
         ws.onopen = () => {
           isConnected = true;
-          console.log(`WebSocket connected to game ${gameId}`);
+          reconnectAttempts = 0;
+          console.log(`✅ WebSocket conectado a game ${gameId}`);
           emit('connected', { gameId });
         };
         
         ws.onmessage = (event) => {
           try {
+            console.log('📨 WebSocket mensaje:', event.data);
             const data = JSON.parse(event.data);
-            emit(data.type, data.payload);
+            console.log('📋 Datos parseados:', data);
+            
+            if (data.event) {
+              emit(data.event, data);
+            } else {
+              console.warn('Mensaje WebSocket sin campo event:', data);
+            }
           } catch (error) {
-            console.error('Error parsing WebSocket message:', error);
+            console.error('Error parsing WebSocket message:', error, 'Raw data:', event.data);
           }
         };
         
-        ws.onclose = () => {
-          console.log('WebSocket disconnected');
+        ws.onclose = (event) => {
+          console.log(`🔌 WebSocket cerrado. Code: ${event.code}, Reason: ${event.reason}, Clean: ${event.wasClean}`);
           isConnected = false;
+          ws = null;
           emit('disconnected', { gameId });
-          // Reintentar conexión después de 3 segundos
-          setTimeout(() => {
-            if (gameId) connect(gameId);
-          }, 3000);
+          
+          if (!event.wasClean && reconnectAttempts < maxReconnectAttempts) {
+            reconnectAttempts++;
+            const delay = 3000 * reconnectAttempts;
+            console.log(`🔄 Reintento ${reconnectAttempts}/${maxReconnectAttempts} en ${delay}ms`);
+            
+            reconnectTimeout = setTimeout(() => {
+              if (gameId) connect(gameId);
+            }, delay);
+          }
         };
         
-        ws.onerror = (error) => {
-          isConnected = false;
-          console.error('WebSocket error:', error);
-          emit('error', { error });
+        ws.onerror = (event) => {
+          emit('error', { error: event });
         };
+        
       } catch (error) {
         isConnected = false;
-        console.error('Failed to connect to WebSocket:', error);
+        console.error('❌ Error al crear WebSocket:', error);
+        emit('error', { error });
       }
     };
   
@@ -67,18 +108,25 @@ const createWSService = () => {
     };
   
     const disconnect = () => {
+      reconnectAttempts = maxReconnectAttempts;
+      
+      if (reconnectTimeout) {
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
+      }
+      
       if (ws) {
-        ws.close();
+        ws.close(1000, 'Manual disconnect');
         ws = null;
         isConnected = false;
       }
     };
 
     const send = (message) => {
-      if (ws && isConnected) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(message));
       } else {
-        console.error('WebSocket not connected');
+        console.error('❌ WebSocket no conectado para enviar mensaje');
       }
     };
   
@@ -92,6 +140,6 @@ const createWSService = () => {
     };
   };
 
-  export {
-    createWSService
-  };
+  export { createWSService };
+  const WSService = createWSService();
+  export default WSService;

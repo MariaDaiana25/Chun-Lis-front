@@ -60,6 +60,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     Number(localStorage.getItem("player_id"))
   );
 
+  // Debug temporal para incógnito
+  console.log("=== Mesa Debug ===");
+  console.log("gameId:", gameId);
+  console.log("playerId:", playerId);
+  console.log("localStorage.getItem('partida_id'):", localStorage.getItem("partida_id"));
+  console.log("localStorage.getItem('player_id'):", localStorage.getItem("player_id"));
+  console.log("localStorage.getItem('player_name'):", localStorage.getItem("player_name"));
+  console.log("==================");
+
   const storedMaxPlayers = Number(localStorage.getItem("maxPlayer"));
   const rivalsCount = Number.isFinite(storedMaxPlayers) ? storedMaxPlayers - 1 : 1;
   const K = Math.max(1, Math.min(rivalsCount, 5));
@@ -108,12 +117,22 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       localStorage.setItem(flagKey, "true");
     } catch (err) {
       const msg = (err?.message || "").toLowerCase();
-      if (msg.includes("ya ha") || msg.includes("ya está") || err?.status === 409) {
+      
+      // Si la partida ya comenzó, marcar como iniciada y NO mostrar error
+      if (msg.includes("ya ha") || 
+          msg.includes("ya está") || 
+          msg.includes("already") || 
+          msg.includes("started") ||
+          err?.status === 400 || 
+          err?.status === 409) {
         localStorage.setItem(flagKey, "true");
-      } else {
-        console.warn("No se pudo iniciar la partida:", err);
-        throw err;
+        console.log("✅ Partida ya iniciada anteriormente");
+        return; // NO lanzar error
       }
+      
+      // Solo para errores reales (servidor caído, red, etc.)
+      console.warn("⚠️ Error al verificar inicio de partida:", err.message || err);
+      // NO lanzar el error para que las funciones continúen
     }
   }
 
@@ -133,7 +152,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     try {
       const d = await apiGET(`/game/${encodeURIComponent(gameId)}/decks`, playerId);
       setDeckRemainingLS(gameId, d.regular_deck_count);
-    } catch {}
+    } catch (refreshError) {
+      console.warn("Error al refrescar deck count:", refreshError.message || refreshError);
+    }
   }
 
   function normalizeCards(raw) {
@@ -184,7 +205,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       let currentLen = myHand.length;
 
       while (safety-- > 0 && currentLen < HAND_TARGET && !finished) {
-        await ensureGameStarted();
+        try {
+          await ensureGameStarted();
+        } catch (startError) {
+          console.warn("Error en ensureGameStarted (autoReponer):", startError.message || startError);
+          // Continuar aunque falle el inicio
+        }
+        
         const res = await cardService.drawFromDeck({ gameId, playerId });
 
         const normalized = normalizeCards(res?.player_hand);
@@ -199,6 +226,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         if (currentLen >= HAND_TARGET) break;
       }
     } catch (e) {
+      console.error("Error en autoReponer:", e.message || e);
       setError(toText(e));
     }
   }
@@ -207,7 +235,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   async function onReponer() {
     if (finished) return setError("Partida finalizada.");
     try {
-      await ensureGameStarted();
+      try {
+        await ensureGameStarted();
+      } catch (startError) {
+        console.warn("Error en ensureGameStarted (onReponer):", startError.message || startError);
+        // Continuar aunque falle el inicio
+      }
+      
       const res = await cardService.drawFromDeck({ gameId, playerId });
       const normalized = normalizeCards(res?.player_hand);
       setMyHand(normalized.slice(0, HAND_TARGET));
@@ -217,12 +251,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       await refreshTurnInfo();
       await refreshDecksCount();
     } catch (e) {
+      console.error("Error en onReponer:", e.message || e);
       setError(toText(e));
+    }
+  }
+
+  async function onEndTurn() {
+    if (finished) return setError("Partida finalizada.");
+    if (!isMyTurn) return setError("No es tu turno.");
+
+    setLoading(true);
+    setError("");
+    try {
+      await gameService.endTurn({ gameId, playerId });
+      await refreshTurnInfo();
+      console.log("Turno finalizado correctamente");
+    } catch (e) {
+      setError(toText(e));
+    } finally {
+      setLoading(false);
     }
   }
 
   async function onDescartar() {
     if (finished) return setError("Partida finalizada.");
+    if (!isMyTurn) return setError("No es tu turno para descartar cartas.");
     if (!selected.length) return setError("Seleccioná al menos una carta para descartar.");
 
     const cardsToDiscard = selected
@@ -235,12 +288,20 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setLoading(true);
     setError("");
     try {
-      await ensureGameStarted();
+      try {
+        await ensureGameStarted();
+      } catch (startError) {
+        console.warn("Error en ensureGameStarted (onDescartar):", startError.message || startError);
+        // Continuar aunque falle el inicio
+      }
+      
       await handService.discard({ gameId, playerId, card_ids: cardsToDiscard });
       setSelected([]);
       await loadCards();
       await refreshDecksCount();
+      await refreshTurnInfo();
     } catch (e) {
+      console.error("Error en onDescartar:", e.message || e);
       setError(toText(e));
     } finally {
       setLoading(false);
@@ -258,7 +319,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         setError("Falta gameId o playerId.");
         return;
       }
-      try { await ensureGameStarted(); } catch {}
+      
+      try { 
+        await ensureGameStarted(); 
+      } catch (startError) {
+        console.warn("Error en ensureGameStarted (init):", startError.message || startError);
+        // Continuar aunque falle el inicio
+      }
+      
       const count = await loadCards();
       if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) {
         await autoReponer();
@@ -268,7 +336,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     })();
 
     return () => clearDeckRemainingLS(gameId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, playerId]);
 
   // Polling (sin WebSocket)
@@ -302,9 +369,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const rivals = seatMap[K] || [];
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
 
-  // Botones solo dependen de que haya selección / no haya final
+  // Botones solo dependen de que no haya final
   const disableDraw = finished;
-  const disableDiscard = selected.length === 0 || finished;
+  const disableDiscard = finished;
 
   if (!gameId || !Number.isFinite(playerId)) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
@@ -340,12 +407,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             onReponer={onReponer}
             // quitamos pasar acción / finalizar turno
             onPassAction={() => {}}
-            onEndTurn={() => {}}
+            onEndTurn={onEndTurn}
             needToFull={needToFull}
+            isMyTurn={isMyTurn}
             disableDraw={disableDraw}
             disablePass={true}
             disableDiscard={disableDiscard}
-            disableEndTurn={true}
+            disableEndTurn={!isMyTurn}
             loading={loading}
             errorText={toText(error)}
           />
@@ -363,8 +431,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               fontSize: 14,
             }}
           >
-            <div>Jugador en turno: {currentPlayerName || "-"}</div>
+            <div>
+              Jugador en turno: {currentPlayerName || "-"}
+              {isMyTurn && <strong> (¡ES TU TURNO!)</strong>}
+              {!isMyTurn && currentPlayerName && <span> (Esperando...)</span>}
+            </div>
             <div>Acciones libres: Robar / Descartar</div>
+            <div style={{ fontSize: "12px", color: "#ccc" }}>
+              {/* Debug: playerId=..., currentPlayerId=..., isMyTurn=... */}
+              {/* <div>Debug: playerId={playerId}, currentPlayerId={currentPlayerId}, isMyTurn={isMyTurn.toString()}</div> */}
+            </div>
           </div>
 
           {/* Overlay fin de partida */}
