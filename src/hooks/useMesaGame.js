@@ -1,0 +1,219 @@
+// src/hooks/useMesaGame.js
+import { useEffect, useMemo, useRef, useState } from "react";
+import { handService, cardService, gameService } from "../services/apiService.js";
+import API_CONFIG from "../config/api.js";
+
+/* ============================================
+   🔧 Constantes de configuración
+   ============================================ */
+const HAND_TARGET = 6;
+const POLL_MS = 2500;
+const AUTO_FILL_ON_ENTER = true;
+
+/* ============================================
+   🔹 Hook principal: useMesaGame
+   ============================================ */
+export function useMesaGame({ gameId, playerId }) {
+  const [myHand, setMyHand] = useState([]);
+  const [selected, setSelected] = useState([]);
+  const [remainingDeck, setRemainingDeck] = useState(null);
+  const [finished, setFinished] = useState(false);
+  const [currentPlayerId, setCurrentPlayerId] = useState(null);
+  const [currentPlayerName, setCurrentPlayerName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const isMyTurn = useMemo(
+    () => Number(currentPlayerId) === Number(playerId),
+    [currentPlayerId, playerId]
+  );
+
+  // --- Helpers HTTP y normalización ---
+  async function api(path, { method = "GET", body, playerId } = {}) {
+    const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-Player-Id": String(playerId ?? ""),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : null;
+    if (!res.ok) throw new Error(data?.detail || `${res.status} ${res.statusText}`);
+    return data;
+  }
+
+  function normalizeCards(raw) {
+    const arr = Array.isArray(raw) ? raw : [];
+    return arr.map((c, i) => {
+      const serverId = typeof c === "string"
+        ? String(c).trim()
+        : String(c.id ?? c.uid ?? c.codigo ?? `c_${i}`).trim();
+      const label = typeof c === "string"
+        ? String(c).trim()
+        : String(c.t ?? c.name ?? c.label ?? c.codigo ?? `C${i + 1}`).trim();
+      return { id: `${serverId}::${i}`, serverId, t: label, fromServer: true };
+    });
+  }
+
+  function setDeckRemainingLS(id, remaining) {
+    setRemainingDeck(remaining);
+    if (typeof remaining === "number" && remaining <= 0) setFinished(true);
+    localStorage.setItem(`deck_remaining_${id}`, String(remaining));
+    window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
+  }
+
+  function clearDeckRemainingLS(id) {
+    setRemainingDeck(null);
+    setFinished(false);
+    localStorage.removeItem(`deck_remaining_${id}`);
+    window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining: null } }));
+  }
+
+  // --- Funciones principales ---
+  async function ensureGameStarted() {
+    if (!gameId) return;
+    const flagKey = `game_started_${gameId}`;
+    if (localStorage.getItem(flagKey) === "true") return;
+    try {
+      await gameService.start({ game_id: String(gameId), host_id: Number(playerId) });
+      localStorage.setItem(flagKey, "true");
+    } catch (err) {
+      const msg = (err?.message || "").toLowerCase();
+      if (msg.includes("ya ha") || msg.includes("ya está") || msg.includes("started") || msg.includes("already")) {
+        localStorage.setItem(flagKey, "true");
+      } else {
+        console.warn("Error al iniciar partida:", err.message || err);
+      }
+    }
+  }
+
+  async function refreshTurnInfo() {
+    try {
+      const info = await api(`/game/${encodeURIComponent(gameId)}/turns`, { playerId });
+      setCurrentPlayerId(info.current_player_id);
+      setCurrentPlayerName(info.current_player_name);
+    } catch {}
+  }
+
+  async function refreshDecksCount() {
+    try {
+      const d = await api(`/game/${encodeURIComponent(gameId)}/decks`, { playerId });
+      setDeckRemainingLS(gameId, d.regular_deck_count);
+    } catch {}
+  }
+
+  async function loadCards() {
+    if (!gameId || !Number.isFinite(playerId)) return 0;
+    setLoading(true);
+    setError("");
+    try {
+      const data = await handService.get(Number(playerId), String(gameId));
+      const normalized = normalizeCards(data?.cards).slice(0, HAND_TARGET);
+      setMyHand(normalized);
+      setSelected([]);
+      return normalized.length;
+    } catch (e) {
+      setError(e?.message || String(e));
+      return 0;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function autoReponer() {
+    if (!gameId || !Number.isFinite(playerId) || finished) return;
+    let safety = 20;
+    let len = myHand.length;
+    while (safety-- > 0 && len < HAND_TARGET && !finished) {
+      try { await ensureGameStarted(); } catch {}
+      const res = await cardService.drawFromDeck({ gameId, playerId });
+      const normalized = normalizeCards(res?.player_hand).slice(0, HAND_TARGET);
+      setMyHand(normalized);
+      len = normalized.length;
+      if (typeof res?.remaining_deck === "number") setDeckRemainingLS(gameId, res.remaining_deck);
+    }
+  }
+
+  async function onReponer() {
+    if (finished) return setError("Partida finalizada.");
+    try {
+      await ensureGameStarted();
+      const res = await cardService.drawFromDeck({ gameId, playerId });
+      setMyHand(normalizeCards(res?.player_hand).slice(0, HAND_TARGET));
+      if (typeof res?.remaining_deck === "number") setDeckRemainingLS(gameId, res.remaining_deck);
+      await refreshTurnInfo();
+      await refreshDecksCount();
+    } catch (e) {
+      setError(e?.message || String(e));
+    }
+  }
+
+  async function onDescartar(serverIds) {
+    if (finished) return setError("Partida finalizada.");
+    if (!serverIds?.length) return setError("Seleccioná al menos una carta.");
+    setLoading(true);
+    setError("");
+    try {
+      await ensureGameStarted();
+      await handService.discard({ gameId, playerId, card_ids: serverIds });
+      await loadCards();
+      await refreshDecksCount();
+      await refreshTurnInfo();
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onEndTurn() {
+    if (finished) return setError("Partida finalizada.");
+    if (!isMyTurn) return setError("No es tu turno.");
+    setLoading(true);
+    setError("");
+    try {
+      await gameService.endTurn({ gameId, playerId });
+      await refreshTurnInfo();
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // --- Inicialización y polling ---
+  const didInitRef = useRef(false);
+  useEffect(() => {
+    if (didInitRef.current) return;
+    didInitRef.current = true;
+    (async () => {
+      if (!gameId || !Number.isFinite(playerId)) {
+        setError("Falta gameId o playerId.");
+        return;
+      }
+      await ensureGameStarted();
+      const count = await loadCards();
+      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) await autoReponer();
+      await refreshTurnInfo();
+      await refreshDecksCount();
+    })();
+    return () => clearDeckRemainingLS(gameId);
+  }, [gameId, playerId]);
+
+  useEffect(() => {
+    if (!gameId) return;
+    const id = setInterval(() => {
+      refreshTurnInfo();
+      refreshDecksCount();
+    }, POLL_MS);
+    return () => clearInterval(id);
+  }, [gameId, playerId]);
+
+  return {
+    state: { myHand, selected, setSelected, remainingDeck, finished, currentPlayerName, isMyTurn, loading, error },
+    actions: { onReponer, onDescartar, onEndTurn },
+    helpers: { HAND_TARGET },
+  };
+}
