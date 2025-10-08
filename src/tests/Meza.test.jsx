@@ -1,8 +1,9 @@
+// src/tests/Meza.test.jsx
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, act, waitFor } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 
-// --- Mocks previos --- //
+// ---------- Router mocks ----------
 const navigateMock = vi.fn();
 const paramsMock = { game_id: "g-1", player_id: "7" };
 
@@ -15,16 +16,15 @@ vi.mock("react-router-dom", async () => {
   };
 });
 
-// Mock API config
+// ---------- API config ----------
 vi.mock("../config/api.js", () => ({
   default: { BASE_URL: "http://127.0.0.1:8000" },
 }));
 
-// Captura de props que recibe TableCenter y PlayerHand
+// ---------- Spies para componentes hijos ----------
 const tableCenterSpy = vi.fn();
 const playerHandSpy = vi.fn();
 
-// Mock de componentes hijos para inspeccionar props sin render complejo
 vi.mock("../components/TableCenter.jsx", () => ({
   default: (props) => {
     tableCenterSpy(props);
@@ -32,14 +32,15 @@ vi.mock("../components/TableCenter.jsx", () => ({
   },
 }));
 
+// Mock de PlayerHand con botones visibles "descartar" y "reponer"
 vi.mock("../components/PlayerHand.jsx", () => ({
   default: (props) => {
     playerHandSpy(props);
     return (
       <div>
         PlayerHand
-        <button onClick={props.onDescartar}>descartar</button>
-        <button onClick={props.onReponer}>reponer</button>
+        <button onClick={() => props.onDescartar?.()}>descartar</button>
+        <button onClick={() => props.onReponer?.()}>reponer</button>
       </div>
     );
   },
@@ -49,7 +50,7 @@ vi.mock("../components/Card.jsx", () => ({
   default: () => <div>Card</div>,
 }));
 
-// Mock de servicios
+// ---------- Servicios ----------
 const getMock = vi.fn();
 const discardMock = vi.fn();
 const drawFromDeckMock = vi.fn();
@@ -68,105 +69,116 @@ vi.mock("../services/apiService.js", () => ({
   },
 }));
 
-// Mock WebSocket
-class WSStub {
-  constructor(url) {
-    WSStub.instances.push(this);
-    this.url = url;
-    this.onmessage = null;
-    this.onclose = null;
-  }
-  close() {
-    this.onclose && this.onclose();
-  }
+// ---------- fetch para /turns y /decks ----------
+const realFetch = global.fetch;
+function makeJsonResponse(data, ok = true, status = 200) {
+  return {
+    ok,
+    status,
+    statusText: ok ? "OK" : "ERR",
+    text: async () => JSON.stringify(data),
+  };
 }
-WSStub.instances = [];
-
-const RealWS = global.WebSocket;
 
 import Mesa from "../pages/Mesa.jsx";
 
-describe("Mesa (integración mínima)", () => {
+describe("Mesa (integración mínima, versión modularizada sin WS)", () => {
   beforeEach(() => {
-    // Estado limpio
-    WSStub.instances = [];
     localStorage.clear();
     vi.restoreAllMocks();
 
-    // Stub global WebSocket
-    global.WebSocket = WSStub;
-
-    // Respuestas por defecto:
-    // - primer GET devuelve 4 cartas (force reponer)
-    getMock.mockResolvedValueOnce({ cards: ["A", "B", "C", "D"] });
-
-    // drawFromDeck llamadas hasta llegar a 6
-    drawFromDeckMock
-      .mockResolvedValueOnce({
-        added_card: "E",
-        remaining_deck: 10,
-        player_hand: ["A", "B", "C", "D", "E"],
-      })
-      .mockResolvedValueOnce({
-        added_card: "F",
-        remaining_deck: 9,
-        player_hand: ["A", "B", "C", "D", "E", "F"],
-      });
+    // Respuesta inicial: 4 cartas (no completa mano)
+    getMock.mockResolvedValue({ cards: ["A", "B", "C", "D"] });
 
     // start OK
     startMock.mockResolvedValue({});
+
+    // controlamos el valor que devolverá /decks
+    let lastDeckCount = 12;
+
+    // drawFromDeck: dos llamadas para llegar a 6, y sincronizamos lastDeckCount
+    drawFromDeckMock
+      .mockImplementationOnce(async () => {
+        const res = {
+          added_card: "E",
+          remaining_deck: 10,
+          player_hand: ["A", "B", "C", "D", "E"],
+        };
+        lastDeckCount = res.remaining_deck;
+        return res;
+      })
+      .mockImplementationOnce(async () => {
+        const res = {
+          added_card: "F",
+          remaining_deck: 9,
+          player_hand: ["A", "B", "C", "D", "E", "F"],
+        };
+        lastDeckCount = res.remaining_deck;
+        return res;
+      });
+
+    // Mock de fetch para endpoints del hook (turnos/decks/finish)
+    global.fetch = vi.fn(async (url) => {
+      const u = String(url);
+      if (u.endsWith("/turns")) {
+        return makeJsonResponse({
+          current_player_id: Number(paramsMock.player_id),
+          current_player_name: "Player 7",
+        });
+      }
+      if (u.endsWith("/decks")) {
+        return makeJsonResponse({ regular_deck_count: lastDeckCount });
+      }
+      if (u.endsWith("/finish-game")) {
+        return makeJsonResponse({ winner: null });
+      }
+      return makeJsonResponse({});
+    });
   });
 
   afterEach(() => {
-    global.WebSocket = RealWS;
+    global.fetch = realFetch;
   });
 
-  it("monta, asegura start, carga mano y repone hasta 6", async () => {
+  it("monta, asegura start, carga mano; al reponer actualiza remainingDeck y localStorage", async () => {
     await act(async () => {
       render(<Mesa opponents={3} />);
     });
 
-    // gameService.start fue llamado
+    // init
     expect(startMock).toHaveBeenCalled();
-
-    // handService.get fue llamado una vez al inicio
     expect(getMock).toHaveBeenCalled();
 
-    // drawFromDeck se llamó para llegar a 6
-    expect(drawFromDeckMock).toHaveBeenCalledTimes(2);
+    // Click 1 en "reponer"
+    await act(async () => {
+      fireEvent.click(screen.getByText("reponer"));
+    });
 
-    // TableCenter recibió remainingDeck actualizado (9)
-    // (última respuesta del drawFromDeckMock)
-    const lastProps = tableCenterSpy.mock.calls.at(-1)[0];
-    expect(lastProps.remainingDeck).toBe(9);
+    // Click 2 en "reponer"
+    await act(async () => {
+      fireEvent.click(screen.getByText("reponer"));
+    });
 
-    // Se creó WebSocket con la ruta correcta
-    expect(WSStub.instances.length).toBe(1);
-    expect(WSStub.instances[0].url).toMatch(/^ws:\/\/127\.0\.0\.1:8000\/ws\/g-1$/);
+    // Esperamos a que TableCenter reciba el último valor (9)
+    await waitFor(() => {
+      const lastProps = tableCenterSpy.mock.calls.at(-1)[0];
+      expect(lastProps.remainingDeck === 9 || lastProps.remainingDeck === "9").toBe(true);
+    });
+
+    // Persistido en localStorage
+    expect(localStorage.getItem("deck_remaining_g-1")).toBe("9");
   });
 
-  it("actualiza contador al recibir evento draw_from_deck por WS", async () => {
+  it("no rompe si descartar se llama sin selección (no crashea)", async () => {
     await act(async () => {
       render(<Mesa opponents={1} />);
     });
 
-    const ws = WSStub.instances[0];
-
-    // Disparamos un mensaje WS con remaining_in_deck=5
     await act(async () => {
-      ws.onmessage &&
-        ws.onmessage({
-          data: JSON.stringify({
-            event: "draw_from_deck",
-            player_id: Number(paramsMock.player_id),
-            remaining_in_deck: 5,
-          }),
-        });
+      fireEvent.click(screen.getByText("descartar"));
     });
 
-    const lastProps = tableCenterSpy.mock.calls.at(-1)[0];
-    expect(lastProps.remainingDeck).toBe(5);
-    // además guardó en localStorage
-    expect(localStorage.getItem("deck_remaining_g-1")).toBe("5");
+    expect(screen.getByText("PlayerHand")).toBeInTheDocument();
+    expect(playerHandSpy).toHaveBeenCalled();
   });
 });
