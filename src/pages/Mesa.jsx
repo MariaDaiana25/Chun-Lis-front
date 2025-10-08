@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
 import { handService, cardService, gameService } from "../services/apiService.js";
 import API_CONFIG from "../config/api.js";
@@ -84,6 +84,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Info de turno (solo informativa, no bloquea acciones en el front)
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
+
+  const navigate = useNavigate();
+  const playerName = localStorage.getItem("player_name"); 
+  const host = localStorage.getItem("player_host");
+  const isHost = playerName === host || localStorage.getItem("is_host") === "true";
 
   const isMyTurn = useMemo(
     () => Number(currentPlayerId) === Number(playerId),
@@ -356,6 +361,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     try {
       const res = await apiPOST(`/game/${encodeURIComponent(gameId)}/finish-game`, null, playerId);
       setWinner(res?.winner || null);
+      setFinished(true);
     } catch {}
   }
 
@@ -376,6 +382,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   if (!gameId || !Number.isFinite(playerId)) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
   }
+  const handleGoToLobby = async (e) => {
+    const partidaID = localStorage.getItem("partida_id");
+    navigate(`/lobby/${partidaID}`);
+  };
 
   return (
     <div className="mesa-page fullscreen">
@@ -473,6 +483,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 {winner && (
                   <div style={{ marginTop: 8, fontWeight: 500 }}>
                     Ganador (Murderer): <b>{winner}</b>
+                        <button onClick={handleGoToLobby} className="button-cp" style={{ marginTop: "12px" }}>
+                          Volver al lobby
+                        </button>
+                        <div
+                          style={{
+                            marginTop: "15px",
+                            padding: "10px",
+                            textAlign: "center",
+                            background: "#f8f9fa",
+                            borderRadius: "4px",
+                          }}
+                        >
+                        </div>
                   </div>
                 )}
               </div>
