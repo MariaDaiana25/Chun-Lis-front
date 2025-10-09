@@ -5,13 +5,12 @@ import "../styles/mesa.css";
 
 import { useMesaGame } from "../hooks/useMesaGame.js";
 import TableCenter from "../components/TableCenter.jsx";
-import PlayerHand from "../components/PlayerHand.jsx";
+import PlayerHand from "../components/mesa/PlayerHand.jsx";
 import DraftView from "../components/DraftView.jsx";
 
-import OpponentHud from "../components/mesa/OpponentHud.jsx";      // si los moviste de carpeta, ajusta paths
+import OpponentHud from "../components/mesa/OpponentHud.jsx";     
 import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
-import ActionBar from "../components/mesa/ActionBar.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -98,28 +97,26 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           ))}
 
           {/* Mano del jugador (sin botones) */}
-          <PlayerHand
-            hand={myHand}
-            selectedIds={selected}
-            onToggle={toggle}
-            secrets={["S1", "S2", "S3"]}
-            needToFull={needToFull}
-            isMyTurn={isMyTurn}
-            loading={loading}
-            errorText={error}
-          />
+<PlayerHand
+  hand={myHand}
+  selectedIds={selected}
+  onToggle={toggle}
+  secrets={["S1", "S2", "S3"]}
+  onDescartar={handleDescartar}
+  onReponer={onReponer}
+  onPassAction={() => console.log("Pasar acción")}
+  onEndTurn={onEndTurn}
+  needToFull={needToFull}
+  isMyTurn={isMyTurn}
+  loading={loading}
+  errorText={error}
+  disableDraw={disableDraw}
+  disablePass={false}
+  disableDiscard={disableDiscard}
+  disableEndTurn={disableEndTurn}
+/>
 
-          {/* Barra inferior de acciones (única) */}
-          <div className="hud-bottom">
-            <ActionBar
-              onReponer={onReponer}
-              onDescartar={handleDescartar}
-              onEndTurn={onEndTurn}
-              disableDraw={disableDraw}
-              disableDiscard={disableDiscard}
-              disableEndTurn={disableEndTurn}
-            />
-          </div>
+
 
           {/* Banner de turno (arriba a la derecha) */}
           <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
