@@ -9,7 +9,6 @@ const ListaDePartidas = () => {
     <div className="lp-page">
       <div className="lp-container">
         <section className="lp-board">
-          {/* Header dentro del panel: título + botón cerca de la lista */}
           <div className="lp-board-header">
             <h1 className="lp-title">Partidas disponibles</h1>
             <CrearPartidaButton />
