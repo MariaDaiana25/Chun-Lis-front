@@ -37,10 +37,7 @@ export default function Lobby () {
       console.log("✅ Jugador se unió:", data);
       if (data.players) setPlayers(data.players);
       if (data.count !== undefined) setCount(data.count);
-      if (data.host) {
-        setHost(data.host);
-        localStorage.setItem("player_host", data.host);
-      }
+      if (data.host) setHost(data.host);
     };
 
     const handleGameStarted = (data) => {

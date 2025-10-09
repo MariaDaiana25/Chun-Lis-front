@@ -36,6 +36,8 @@ export default function PlayerHand({
             h={120}
             active={selectedIds.includes(c.id)}
             onClick={() => onToggle(c.id)}
+            type={c.type} // ← nuevo prop
+            characterData={c.characterData} // ← nuevo prop
           />
         ))}
       </div>
