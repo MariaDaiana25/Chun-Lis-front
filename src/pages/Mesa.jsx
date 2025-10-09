@@ -1,20 +1,20 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import "../styles/mesa.css";
 import { handService, cardService, gameService } from "../services/apiService.js";
 import API_CONFIG from "../config/api.js";
 import TableCenter from "../components/TableCenter.jsx";
 import PlayerHand from "../components/PlayerHand.jsx";
 import Card from "../components/Card.jsx";
+import DraftView from "../components/DraftView.jsx";
 
 const HAND_TARGET = 6;
-const POLL_MS = 2500; // intervalo de polling HTTP
+const POLL_MS = 2500;
 const AUTO_FILL_ON_ENTER = false;
 
 const toText = (v) =>
   v == null ? "" : typeof v === "string" ? v : (v.message ?? v.detail ?? String(v));
 
-/* ==== Helpers HTTP (incluye X-Player-Id) ==== */
 async function apiGET(path, playerId) {
   const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
     headers: { "X-Player-Id": String(playerId ?? "") },
@@ -22,6 +22,7 @@ async function apiGET(path, playerId) {
   if (!res.ok) throw new Error(await safeDetail(res));
   return res.json();
 }
+
 async function apiPOST(path, body, playerId) {
   const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
     method: "POST",
@@ -34,6 +35,7 @@ async function apiPOST(path, body, playerId) {
   if (!res.ok) throw new Error(await safeDetail(res));
   try { return await res.json(); } catch { return null; }
 }
+
 async function safeDetail(res) {
   try { return (await res.json())?.detail || `${res.status} ${res.statusText}`; }
   catch { return `${res.status} ${res.statusText}`; }
@@ -81,14 +83,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [remainingDeck, setRemainingDeck] = useState(null);
   const [finished, setFinished] = useState(false);
 
+  // NUEVOS ESTADOS PARA DRAFT
+  const [draftCards, setDraftCards] = useState([]);
+  const [draftLoading, setDraftLoading] = useState(false);
+  const [draftError, setDraftError] = useState(null);
+
   // Info de turno (solo informativa, no bloquea acciones en el front)
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
 
-  const navigate = useNavigate();
-  const playerName = localStorage.getItem("player_name"); 
-  const host = localStorage.getItem("player_host");
-  const isHost = playerName === host || localStorage.getItem("is_host") === "true";
+  // NUEVO: Estados para el mensaje de turno finalizado
+  const [showTurnEnded, setShowTurnEnded] = useState(false);
 
   const isMyTurn = useMemo(
     () => Number(currentPlayerId) === Number(playerId),
@@ -123,7 +128,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     } catch (err) {
       const msg = (err?.message || "").toLowerCase();
       
-      // Si la partida ya comenzó, marcar como iniciada y NO mostrar error
       if (msg.includes("ya ha") || 
           msg.includes("ya está") || 
           msg.includes("already") || 
@@ -132,12 +136,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           err?.status === 409) {
         localStorage.setItem(flagKey, "true");
         console.log("✅ Partida ya iniciada anteriormente");
-        return; // NO lanzar error
+        return;
       }
       
-      // Solo para errores reales (servidor caído, red, etc.)
       console.warn("⚠️ Error al verificar inicio de partida:", err.message || err);
-      // NO lanzar el error para que las funciones continúen
     }
   }
 
@@ -159,6 +161,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setDeckRemainingLS(gameId, d.regular_deck_count);
     } catch (refreshError) {
       console.warn("Error al refrescar deck count:", refreshError.message || refreshError);
+    }
+  }
+
+  async function loadDraftCards() {
+    if (!gameId || !Number.isFinite(playerId)) return;
+    
+    setDraftLoading(true);
+    setDraftError(null);
+    
+    try {
+      const mockDraftCards = [
+        { id: "draft1", t: "Not es fast" },
+        { id: "draft2", t: "Adriana Abaya" },
+        { id: "draft3", t: "Mira Mapsi" }
+      ];
+      
+      const normalized = normalizeCards(mockDraftCards);
+      setDraftCards(normalized);
+      
+    } catch (e) {
+      console.warn("Error al cargar draft:", e);
+      setDraftError("No se pudieron cargar las cartas.");
+      setDraftCards([]);
+    } finally {
+      setDraftLoading(false);
     }
   }
 
@@ -214,7 +241,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           await ensureGameStarted();
         } catch (startError) {
           console.warn("Error en ensureGameStarted (autoReponer):", startError.message || startError);
-          // Continuar aunque falle el inicio
         }
         
         const res = await cardService.drawFromDeck({ gameId, playerId });
@@ -244,7 +270,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         await ensureGameStarted();
       } catch (startError) {
         console.warn("Error en ensureGameStarted (onReponer):", startError.message || startError);
-        // Continuar aunque falle el inicio
       }
       
       const res = await cardService.drawFromDeck({ gameId, playerId });
@@ -255,12 +280,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       }
       await refreshTurnInfo();
       await refreshDecksCount();
+      await loadDraftCards();
     } catch (e) {
       console.error("Error en onReponer:", e.message || e);
       setError(toText(e));
     }
   }
 
+  // NUEVO: Función onEndTurn modificada para mostrar mensaje
   async function onEndTurn() {
     if (finished) return setError("Partida finalizada.");
     if (!isMyTurn) return setError("No es tu turno.");
@@ -269,7 +296,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setError("");
     try {
       await gameService.endTurn({ gameId, playerId });
+      
+      // MOSTRAR MENSAJE EXACTO COMO LA IMAGEN
+      setShowTurnEnded(true);
+      
+      // Auto-ocultar después de 2.5 segundos (coordinado con la animación CSS)
+      setTimeout(() => {
+        setShowTurnEnded(false);
+      }, 2500);
+      
       await refreshTurnInfo();
+      await loadDraftCards();
       console.log("Turno finalizado correctamente");
     } catch (e) {
       setError(toText(e));
@@ -297,7 +334,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         await ensureGameStarted();
       } catch (startError) {
         console.warn("Error en ensureGameStarted (onDescartar):", startError.message || startError);
-        // Continuar aunque falle el inicio
       }
       
       await handService.discard({ gameId, playerId, card_ids: cardsToDiscard });
@@ -305,6 +341,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       await loadCards();
       await refreshDecksCount();
       await refreshTurnInfo();
+      await loadDraftCards();
     } catch (e) {
       console.error("Error en onDescartar:", e.message || e);
       setError(toText(e));
@@ -329,10 +366,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         await ensureGameStarted(); 
       } catch (startError) {
         console.warn("Error en ensureGameStarted (init):", startError.message || startError);
-        // Continuar aunque falle el inicio
       }
       
       const count = await loadCards();
+      await loadDraftCards();
       if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) {
         await autoReponer();
       }
@@ -349,11 +386,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const id = setInterval(() => {
       refreshTurnInfo();
       refreshDecksCount();
-      // loadCards(); // si querés refrescar mano por polling (puede parpadear)
     }, POLL_MS);
     return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameId, playerId]);
+
+  // Efecto para recargar draft cuando cambie el mazo
+  useEffect(() => {
+    if (gameId && playerId && !finished) {
+      loadDraftCards();
+    }
+  }, [remainingDeck, gameId, playerId, finished]);
 
   // Fin de partida
   const [winner, setWinner] = useState(null);
@@ -361,7 +403,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     try {
       const res = await apiPOST(`/game/${encodeURIComponent(gameId)}/finish-game`, null, playerId);
       setWinner(res?.winner || null);
-      setFinished(true);
     } catch {}
   }
 
@@ -375,22 +416,24 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const rivals = seatMap[K] || [];
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
 
-  // Botones solo dependen de que no haya final
   const disableDraw = finished;
   const disableDiscard = finished;
 
   if (!gameId || !Number.isFinite(playerId)) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
   }
-  const handleGoToLobby = async (e) => {
-    const partidaID = localStorage.getItem("partida_id");
-    navigate(`/lobby/${partidaID}`);
-  };
 
   return (
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
+          {/* NUEVO: Draft View - 3 cartas superiores */}
+          <DraftView 
+            draftCards={draftCards}
+            loading={draftLoading}
+            error={draftError}
+          />
+
           <TableCenter remainingDeck={remainingDeck} />
 
           {rivals.map((r, idx) => (
@@ -415,7 +458,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             secrets={mySecrets}
             onDescartar={onDescartar}
             onReponer={onReponer}
-            // quitamos pasar acción / finalizar turno
             onPassAction={() => {}}
             onEndTurn={onEndTurn}
             needToFull={needToFull}
@@ -447,11 +489,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               {!isMyTurn && currentPlayerName && <span> (Esperando...)</span>}
             </div>
             <div>Acciones libres: Robar / Descartar</div>
-            <div style={{ fontSize: "12px", color: "#ccc" }}>
-              {/* Debug: playerId=..., currentPlayerId=..., isMyTurn=... */}
-              {/* <div>Debug: playerId={playerId}, currentPlayerId={currentPlayerId}, isMyTurn={isMyTurn.toString()}</div> */}
-            </div>
           </div>
+
+          {/* NUEVO: Overlay de turno finalizado*/}
+          {showTurnEnded && (
+            <div className="turn-ended-overlay">
+              <div className="turn-ended-message">
+                <h2>Finalizaste tu turno!</h2>
+              </div>
+            </div>
+          )}
 
           {/* Overlay fin de partida */}
           {finished && (
@@ -483,19 +530,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 {winner && (
                   <div style={{ marginTop: 8, fontWeight: 500 }}>
                     Ganador (Murderer): <b>{winner}</b>
-                        <button onClick={handleGoToLobby} className="button-cp" style={{ marginTop: "12px" }}>
-                          Volver al lobby
-                        </button>
-                        <div
-                          style={{
-                            marginTop: "15px",
-                            padding: "10px",
-                            textAlign: "center",
-                            background: "#f8f9fa",
-                            borderRadius: "4px",
-                          }}
-                        >
-                        </div>
                   </div>
                 )}
               </div>
