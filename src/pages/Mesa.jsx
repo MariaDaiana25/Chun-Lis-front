@@ -63,9 +63,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
   // Volver al lobby (lo usa EndOverlay)
-  const goToLobby = () => {
-    const id = localStorage.getItem("partida_id") || gameId;
-    navigate(`/lobby/${id}`);
+  const goToGameList = () => {
+    navigate("/listarpartida");
   };
 
   return (
@@ -121,7 +120,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           )}
 
           {/* Overlay fin de partida con ganador y volver al lobby */}
-          <EndOverlay visible={finished} winner={winner} onBackToLobby={goToLobby} />
+          <EndOverlay visible={finished} winner={winner} onBackToLobby={goToGameList} />
         </div>
       </div>
     </div>

@@ -48,7 +48,7 @@ export default function EndOverlay({ visible, winner, onBackToLobby }) {
               cursor: "pointer",
             }}
           >
-            Volver al lobby
+            Volver a ver Partidas
           </button>
         )}
       </div>
