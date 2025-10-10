@@ -21,6 +21,8 @@ export function useMesaGame({ gameId, playerId }) {
   const [finished, setFinished] = useState(false);
   const [winner, setWinner] = useState(null);
 
+  const [mesaSets, setMesaSets] = useState([]);
+
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
 
@@ -244,6 +246,43 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
 
+  async function onJugarSet(selectedCards) {
+  if (!selectedCards?.length) {
+    setError("Seleccioná al menos una carta para jugar el set.");
+    return;
+  }
+
+  try {
+    const response = await gameService.playSet({
+      game_id: gameId,
+      player_id: playerId,
+      card_ids: selectedCards,
+    });
+
+    console.log("✅ Set jugado correctamente:", response);
+
+    // Actualizá estado de mesa y mano después de jugar
+    await loadCards();
+    await refreshTurnInfo();
+    await refreshDecksCount();
+    setMesaSets((prev) => [
+      ...prev,
+      {
+        playerId,
+        playerName: currentPlayerName,
+        cards: normalizeCards(selectedCards),
+      },
+    ]);
+  } catch (error) {
+    console.error("❌ Error al jugar set:", error);
+    setError(error?.message || "Error al jugar set.");
+  }
+}
+
+  async function refreshMesa() {
+    const res = await api(`/game/${encodeURIComponent(gameId)}/mesa`, { playerId });
+    setMesaSets(res.sets || []);
+  }
   // --- Inicialización y polling ---
   const didInitRef = useRef(false);
   useEffect(() => {
@@ -269,6 +308,7 @@ export function useMesaGame({ gameId, playerId }) {
     const id = setInterval(() => {
       refreshTurnInfo();
       refreshDecksCount();
+      //refreshMesa();
     }, POLL_MS);
     return () => clearInterval(id);
   }, [gameId, playerId]);
@@ -292,13 +332,14 @@ export function useMesaGame({ gameId, playerId }) {
       isMyTurn,
       loading,
       error,
+      mesaSets,
       // Draft + overlay turno
       draftCards,
       draftLoading,
       draftError,
       showTurnEnded,
     },
-    actions: { onReponer, onDescartar, onEndTurn },
+    actions: { onReponer, onDescartar, onEndTurn, onJugarSet },
     helpers: { HAND_TARGET },
   };
 }
