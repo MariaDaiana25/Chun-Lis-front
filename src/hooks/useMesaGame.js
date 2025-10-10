@@ -1,23 +1,25 @@
 // src/hooks/useMesaGame.js
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { handService, cardService, gameService } from "../services/apiService.js";
 import API_CONFIG from "../config/api.js";
 
 /* ============================================
-   🔧 Constantes de configuración
+   🔧 Config
    ============================================ */
 const HAND_TARGET = 6;
 const POLL_MS = 2500;
 const AUTO_FILL_ON_ENTER = true;
 
 /* ============================================
-   🔹 Hook principal: useMesaGame
+   🔹 Hook principal
    ============================================ */
 export function useMesaGame({ gameId, playerId }) {
   const [myHand, setMyHand] = useState([]);
   const [selected, setSelected] = useState([]);
   const [remainingDeck, setRemainingDeck] = useState(null);
   const [finished, setFinished] = useState(false);
+  const [winner, setWinner] = useState(null);
+
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
   const [loading, setLoading] = useState(false);
@@ -28,7 +30,7 @@ export function useMesaGame({ gameId, playerId }) {
     [currentPlayerId, playerId]
   );
 
-  // --- Helpers HTTP y normalización ---
+  /* ===== Helpers HTTP y normalización ===== */
   async function api(path, { method = "GET", body, playerId } = {}) {
     const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
       method,
@@ -47,31 +49,49 @@ export function useMesaGame({ gameId, playerId }) {
   function normalizeCards(raw) {
     const arr = Array.isArray(raw) ? raw : [];
     return arr.map((c, i) => {
-      const serverId = typeof c === "string"
-        ? String(c).trim()
-        : String(c.id ?? c.uid ?? c.codigo ?? `c_${i}`).trim();
-      const label = typeof c === "string"
-        ? String(c).trim()
-        : String(c.t ?? c.name ?? c.label ?? c.codigo ?? `C${i + 1}`).trim();
+      const serverId =
+        typeof c === "string"
+          ? String(c).trim()
+          : String(c.id ?? c.uid ?? c.codigo ?? `c_${i}`).trim();
+      const label =
+        typeof c === "string"
+          ? String(c).trim()
+          : String(c.t ?? c.name ?? c.label ?? c.codigo ?? `C${i + 1}`).trim();
       return { id: `${serverId}::${i}`, serverId, t: label, fromServer: true };
     });
   }
 
-  function setDeckRemainingLS(id, remaining) {
+  // dispara evento global y persiste contador; si llega a 0, marca fin y dispara finishGameSafe
+  const setDeckRemainingLS = useCallback((id, remaining) => {
     setRemainingDeck(remaining);
-    if (typeof remaining === "number" && remaining <= 0) setFinished(true);
     localStorage.setItem(`deck_remaining_${id}`, String(remaining));
     window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
-  }
+    if (typeof remaining === "number" && remaining <= 0) {
+      // marcar y finalizar en backend
+      setFinished(true);
+      finishGameSafe().catch(() => {});
+    }
+  }, []);
 
   function clearDeckRemainingLS(id) {
     setRemainingDeck(null);
     setFinished(false);
+    setWinner(null);
     localStorage.removeItem(`deck_remaining_${id}`);
     window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining: null } }));
   }
 
-  // --- Funciones principales ---
+  /* ===== Derivados/flags para la UI ===== */
+  const needToFull = Math.max(0, HAND_TARGET - myHand.length);
+  const disableDraw = finished;
+  const disableDiscard = finished;
+  const disableEndTurn = !isMyTurn;
+
+  const toggleSelect = useCallback((uid) => {
+    setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
+  }, []);
+
+  /* ===== Lógica principal ===== */
   async function ensureGameStarted() {
     if (!gameId) return;
     const flagKey = `game_started_${gameId}`;
@@ -81,7 +101,12 @@ export function useMesaGame({ gameId, playerId }) {
       localStorage.setItem(flagKey, "true");
     } catch (err) {
       const msg = (err?.message || "").toLowerCase();
-      if (msg.includes("ya ha") || msg.includes("ya está") || msg.includes("started") || msg.includes("already")) {
+      if (
+        msg.includes("ya ha") ||
+        msg.includes("ya está") ||
+        msg.includes("started") ||
+        msg.includes("already")
+      ) {
         localStorage.setItem(flagKey, "true");
       } else {
         console.warn("Error al iniciar partida:", err.message || err);
@@ -133,6 +158,7 @@ export function useMesaGame({ gameId, playerId }) {
       setMyHand(normalized);
       len = normalized.length;
       if (typeof res?.remaining_deck === "number") setDeckRemainingLS(gameId, res.remaining_deck);
+      if (len >= HAND_TARGET) break;
     }
   }
 
@@ -150,14 +176,27 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
 
+  // 🔴 Ahora soporta: si no pasan serverIds, usa selection local (como hacía la mesa completa)
   async function onDescartar(serverIds) {
     if (finished) return setError("Partida finalizada.");
-    if (!serverIds?.length) return setError("Seleccioná al menos una carta.");
+    if (!isMyTurn) return setError("No es tu turno para descartar cartas.");
+
+    // si no me pasan serverIds, los armo desde selected
+    let ids = serverIds;
+    if (!ids || !ids.length) {
+      ids = selected
+        .map((uid) => myHand.find((c) => c.id === uid))
+        .filter((c) => c?.fromServer)
+        .map((c) => String(c.serverId));
+    }
+
+    if (!ids?.length) return setError("Seleccioná al menos una carta válida.");
+
     setLoading(true);
     setError("");
     try {
       await ensureGameStarted();
-      await handService.discard({ gameId, playerId, card_ids: serverIds });
+      await handService.discard({ gameId, playerId, card_ids: ids });
       await loadCards();
       await refreshDecksCount();
       await refreshTurnInfo();
@@ -183,7 +222,21 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
 
-  // --- Inicialización y polling ---
+  // ✅ Fin de partida en backend y ganador
+  async function finishGameSafe() {
+    try {
+      const res = await api(`/game/${encodeURIComponent(gameId)}/finish-game`, {
+        method: "POST",
+        playerId,
+      });
+      setWinner(res?.winner || null);
+      setFinished(true);
+    } catch {
+      // swallow
+    }
+  }
+
+  /* ===== Init y polling ===== */
   const didInitRef = useRef(false);
   useEffect(() => {
     if (didInitRef.current) return;
@@ -212,8 +265,25 @@ export function useMesaGame({ gameId, playerId }) {
   }, [gameId, playerId]);
 
   return {
-    state: { myHand, selected, setSelected, remainingDeck, finished, currentPlayerName, isMyTurn, loading, error },
-    actions: { onReponer, onDescartar, onEndTurn },
-    helpers: { HAND_TARGET },
+    state: {
+      myHand, selected, setSelected,
+      remainingDeck, finished, winner,
+      currentPlayerName, isMyTurn,
+      loading, error,
+    },
+    actions: {
+      onReponer,
+      onDescartar,
+      onEndTurn,
+      toggleSelect,
+      // finishGameSafe // si quisieras exponerlo, pero en general no hace falta
+    },
+    helpers: {
+      HAND_TARGET,
+      needToFull,
+      disableDraw,
+      disableDiscard,
+      disableEndTurn,
+    },
   };
 }
