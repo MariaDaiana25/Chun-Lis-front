@@ -9,7 +9,7 @@ import TableCenter from "../components/TableCenter.jsx";
 import PlayerHand from "../components/mesa/PlayerHand.jsx";
 import DraftView from "../components/DraftView.jsx";
 
-import OpponentHud from "../components/mesa/OpponentHud.jsx";     
+import OpponentHud from "../components/mesa/OpponentHud.jsx";
 import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 
@@ -53,10 +53,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     isMyTurn,
     loading,
     error,
+    displayTurnName, // ← añadido: nombre ya con fallback visible para todos
   } = state;
 
   const { onReponer, onDescartar, onEndTurn, toggleSelect } = actions;
-
   const { needToFull, disableDraw, disableDiscard, disableEndTurn } = helpers;
 
   // Rivales (placeholder, podés calcularlos según maxPlayers)
@@ -89,15 +89,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           ))}
 
-          {/* HUD del jugador (solo botones de abajo si PlayerHand ya lo maneja) */}
+          {/* HUD del jugador */}
           <PlayerHand
             hand={myHand}
             selectedIds={selected}
-            onToggle={toggleSelect}           // o (uid) => setSelected(...)
+            onToggle={toggleSelect}
             secrets={["S1", "S2", "S3"]}
             onDescartar={() => onDescartar()} // el hook usa 'selected' si no le pasás IDs
             onReponer={onReponer}
-            onPassAction={() => {}}           // mantener si el componente lo espera
+            onPassAction={() => {}}
             onEndTurn={onEndTurn}
             needToFull={needToFull}
             isMyTurn={isMyTurn}
@@ -109,13 +109,18 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             errorText={error}
           />
 
-          {/* Banner de turno (usa tu componente si existe) */}
+          {/* Banner de turno */}
           {typeof TurnBadge === "function" ? (
-            <TurnBadge current={currentPlayerName} isMyTurn={isMyTurn} />
+            <TurnBadge
+              currentPlayerName={displayTurnName || currentPlayerName}
+              isMyTurn={isMyTurn}
+            />
           ) : (
             <div className="turn-banner">
-              Jugador en turno: {currentPlayerName || "-"}
-              {isMyTurn ? <strong> (¡ES TU TURNO!)</strong> : currentPlayerName ? " (Esperando...)" : ""}
+              Jugador en turno: {(displayTurnName || currentPlayerName) || "-"}
+              {isMyTurn
+                ? <strong> (¡ES TU TURNO!)</strong>
+                : (displayTurnName || currentPlayerName) ? " (Esperando...)" : ""}
             </div>
           )}
 
