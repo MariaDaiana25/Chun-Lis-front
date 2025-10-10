@@ -6,8 +6,10 @@ import "../styles/mesa.css";
 import { useMesaGame } from "../hooks/useMesaGame.js";
 
 import TableCenter from "../components/TableCenter.jsx";
-import PlayerHand from "../components/PlayerHand.jsx";
-import OpponentHud from "../components/mesa/OpponentHud.jsx";
+import PlayerHand from "../components/mesa/PlayerHand.jsx";
+import DraftView from "../components/DraftView.jsx";
+
+import OpponentHud from "../components/mesa/OpponentHud.jsx";     
 import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 

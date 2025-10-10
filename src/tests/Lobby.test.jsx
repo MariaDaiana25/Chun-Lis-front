@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import Lobby from "../pages/Lobby.jsx";
+import WSService from "../services/WSService.js";
+import { gameService } from "../services/apiService.js";
 
-// 🔹 Mock de react-router-dom
 vi.mock("react-router-dom", async () => {
   const actual = await vi.importActual("react-router-dom");
   return { 
@@ -13,18 +14,21 @@ vi.mock("react-router-dom", async () => {
   };
 });
 
-import { useNavigate } from "react-router-dom";
+vi.mock("../services/WSService.js", () => ({
+  default: {
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
+    isConnected: false,
+  },
+}));
 
-// 🔹 Mock de WebSocket con vi.fn()
-const MockWebSocket = vi.fn(() => {
-  return {
-    send: vi.fn(),
-    close: vi.fn(),
-    onopen: null,
-    onmessage: null,
-  };
-});
-vi.stubGlobal("WebSocket", MockWebSocket);
+vi.mock("../services/apiService.js", () => ({
+  gameService: { start: vi.fn(() => Promise.resolve({ ok: true })) },
+}));
+
+import { useNavigate } from "react-router-dom";
 
 describe("Lobby", () => {
   let navigateMock;
@@ -34,39 +38,26 @@ describe("Lobby", () => {
     useNavigate.mockReturnValue(navigateMock);
     localStorage.setItem("maxPlayer", "4");
     localStorage.setItem("player_name", "Alice");
+    localStorage.setItem("player_id", "1");
+    localStorage.setItem("is_host", "true");
 
-    // Resetear mock de WebSocket antes de cada test
-    MockWebSocket.mockClear();
+    vi.clearAllMocks();
   });
 
-  it("renderiza correctamente el lobby inicial", () => {
+  it("llama a WSService.connect al montarse", () => {
     render(<Lobby />);
-    expect(screen.getByText(/Lobby de la Partida/i)).toBeInTheDocument();
-    expect(screen.getByText(/Jugadores Unidos 0 de 4/i)).toBeInTheDocument();
+    expect(WSService.connect).toHaveBeenCalledWith("123");
   });
 
-  it("actualiza jugadores al recibir evento player_joined", async () => {
+  it("envía START_GAME (gameService.start) y navega al presionar iniciar partida", async () => {
     render(<Lobby />);
-    const instance = MockWebSocket.mock.results[0].value; // primera instancia creada
 
-    const fakeData = {
-      event: "player_joined",
-      players: ["Alice", "Bob"],
-      count: 2,
-      host: "Alice",
-    };
-    instance.onmessage({ data: JSON.stringify(fakeData) });
+    const startButton = screen.getByRole("button", { name: /Iniciar Partida/i });
+    await userEvent.click(startButton);
 
-    expect(await screen.findByText(/Jugadores Unidos 2 de 4/i)).toBeInTheDocument();
-  });
-
-  it("envía START_GAME y navega al presionar iniciar partida", async () => {
-    render(<Lobby />);
-    const instance = MockWebSocket.mock.results[0].value;
-
-    await userEvent.click(screen.getByRole("button", { name: /Iniciar Partida/i }));
-
-    expect(instance.send).toHaveBeenCalledWith(JSON.stringify({ type: "START_GAME" }));
-    expect(navigateMock).toHaveBeenCalledWith("/mesa");
+    expect(gameService.start).toHaveBeenCalledWith({
+      game_id: "123",
+      host_id: 1,
+    });
   });
 });

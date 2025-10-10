@@ -14,6 +14,7 @@ const AUTO_FILL_ON_ENTER = true;
    🔹 Hook principal
    ============================================ */
 export function useMesaGame({ gameId, playerId }) {
+  // --- Estado principal ---
   const [myHand, setMyHand] = useState([]);
   const [selected, setSelected] = useState([]);
   const [remainingDeck, setRemainingDeck] = useState(null);
@@ -22,8 +23,17 @@ export function useMesaGame({ gameId, playerId }) {
 
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // --- Draft (peek 3 cartas) ---
+  const [draftCards, setDraftCards] = useState([]);
+  const [draftLoading, setDraftLoading] = useState(false);
+  const [draftError, setDraftError] = useState(null);
+
+  // --- Mensaje “¡Finalizaste tu turno!” ---
+  const [showTurnEnded, setShowTurnEnded] = useState(false);
 
   const isMyTurn = useMemo(
     () => Number(currentPlayerId) === Number(playerId),
@@ -162,6 +172,39 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
 
+  // --- Draft (peek 3) ---
+  async function loadDraftCards() {
+    if (!gameId || !Number.isFinite(playerId) || finished) return;
+    setDraftLoading(true);
+    setDraftError(null);
+    try {
+      // TODO: reemplazar MOCK por endpoint real GET /game/{id}/deck/peek
+      const mockDraftCards = [
+        { id: "draft1", t: "Not So Fast!" },
+        { id: "draft2", t: "Adriana Abaya" },
+        { id: "draft3", t: "Mira Mapsi" },
+      ];
+      setDraftCards(normalizeCards(mockDraftCards));
+    } catch (e) {
+      setDraftError("No se pudieron cargar las cartas del draft.");
+      setDraftCards([]);
+    } finally {
+      setDraftLoading(false);
+    }
+  }
+
+  // --- Finish game / Winner ---
+  async function finishGameSafe() {
+    try {
+      const res = await api(`/game/${encodeURIComponent(gameId)}/finish-game`, {
+        method: "POST",
+        playerId,
+      });
+      setWinner(res?.winner || null);
+    } catch {}
+  }
+
+  // --- Acciones expuestas a la UI ---
   async function onReponer() {
     if (finished) return setError("Partida finalizada.");
     try {
@@ -171,6 +214,7 @@ export function useMesaGame({ gameId, playerId }) {
       if (typeof res?.remaining_deck === "number") setDeckRemainingLS(gameId, res.remaining_deck);
       await refreshTurnInfo();
       await refreshDecksCount();
+      await loadDraftCards(); // refrescamos el draft
     } catch (e) {
       setError(e?.message || String(e));
     }
@@ -200,6 +244,7 @@ export function useMesaGame({ gameId, playerId }) {
       await loadCards();
       await refreshDecksCount();
       await refreshTurnInfo();
+      await loadDraftCards(); // opcional: refrescar draft tras descartar
     } catch (e) {
       setError(e?.message || String(e));
     } finally {
@@ -214,7 +259,13 @@ export function useMesaGame({ gameId, playerId }) {
     setError("");
     try {
       await gameService.endTurn({ gameId, playerId });
+
+      // Mostrar mensaje “¡Finalizaste tu turno!”
+      setShowTurnEnded(true);
+      setTimeout(() => setShowTurnEnded(false), 2500);
+
       await refreshTurnInfo();
+      await loadDraftCards();
     } catch (e) {
       setError(e?.message || String(e));
     } finally {
@@ -251,6 +302,7 @@ export function useMesaGame({ gameId, playerId }) {
       if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) await autoReponer();
       await refreshTurnInfo();
       await refreshDecksCount();
+      await loadDraftCards();
     })();
     return () => clearDeckRemainingLS(gameId);
   }, [gameId, playerId]);
@@ -263,6 +315,13 @@ export function useMesaGame({ gameId, playerId }) {
     }, POLL_MS);
     return () => clearInterval(id);
   }, [gameId, playerId]);
+
+  // Recargar draft si cambia el mazo
+  useEffect(() => {
+    if (gameId && playerId && !finished) {
+      loadDraftCards();
+    }
+  }, [remainingDeck, gameId, playerId, finished]);
 
   return {
     state: {
