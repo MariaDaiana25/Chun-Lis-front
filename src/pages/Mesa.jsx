@@ -32,6 +32,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   }
 
   const { state, actions, helpers } = useMesaGame({ gameId, playerId });
+  
   const {
     myHand,
     selected,
@@ -43,12 +44,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     isMyTurn,
     loading,
     error,
+    mesaSets,
     draftCards,
     draftLoading,
     draftError,
     showTurnEnded,
   } = state;
-  const { onReponer, onDescartar, onEndTurn } = actions;
+  const { onReponer, onDescartar, onEndTurn, onJugarSet } = actions;
   const { HAND_TARGET } = helpers;
 
   const toggle = (uid) =>
@@ -68,6 +70,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onDescartar(serverIds);
   };
 
+  const handleJugarSet = () => {
+  const serverIds = selected
+    .map((uid) => myHand.find((c) => c.id === uid))
+    .filter((c) => c?.fromServer)
+    .map((c) => String(c.serverId));
+  onJugarSet(serverIds);
+};
+
   // Rivales (posiciones simples, ajustá a tu seat map real)
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
@@ -79,7 +89,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
 
           {/* Centro de mesa (contador de mazo) */}
-          <TableCenter remainingDeck={remainingDeck} />
+          <TableCenter remainingDeck={remainingDeck} mesaSets={mesaSets} />
 
           {/* Rivales */}
           {rivals.map((r, idx) => (
@@ -103,6 +113,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   onToggle={toggle}
   secrets={["S1", "S2", "S3"]}
   onDescartar={handleDescartar}
+  onJugarSet={handleJugarSet}
   onReponer={onReponer}
   onPassAction={() => console.log("Pasar acción")}
   onEndTurn={onEndTurn}

@@ -11,12 +11,14 @@ export default function PlayerHand({
   onReponer = () => {},
   onPassAction = () => {},
   onEndTurn = () => {},
+  onJugarSet = () => {},
 
   needToFull = 0,
   disableDraw = false,
   disablePass = false,
   disableDiscard = false,
   disableEndTurn = false,
+  disanleJugarSet = false,
   loading = false,
   errorText = "",
   isMyTurn = true,
@@ -79,6 +81,14 @@ export default function PlayerHand({
           title="Finalizar tu turno"
         >
           Finalizar Turno
+        </button>
+
+        <button
+          onClick={onJugarSet}
+          disabled={disanleJugarSet || !isMyTurn || selectedIds.length == 0}
+          title="Jugar un set de cartas de detective"
+        >
+          Jugar Set
         </button>
       </div>
     </div>

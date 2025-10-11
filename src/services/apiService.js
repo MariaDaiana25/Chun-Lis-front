@@ -144,7 +144,14 @@ export const gameService = {
 
   async getTurn(gameId) {
     return makeRequest(`/game/${gameId}/turns`, { method: 'GET' });
-  }
+  },
+
+  async playSet({ game_id, player_id, card_ids, target_set_index = null }) {
+  return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
+    method: "POST",
+    body: { player_id, card_ids, target_set_index },
+  });
+},
 };
 
 /* ================= HANDS ================= */
