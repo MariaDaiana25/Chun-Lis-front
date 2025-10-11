@@ -85,7 +85,7 @@ export default function PlayerHand({
 
         <button
           onClick={onJugarSet}
-          disabled={disanleJugarSet}
+          disabled={disanleJugarSet || !isMyTurn || selectedIds.length == 0}
           title="Jugar un set de cartas de detective"
         >
           Jugar Set

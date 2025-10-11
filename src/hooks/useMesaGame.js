@@ -251,6 +251,7 @@ export function useMesaGame({ gameId, playerId }) {
     setError("Seleccioná al menos una carta para jugar el set.");
     return;
   }
+  if(selectedCards.length == 0) return ;
 
   try {
     const response = await gameService.playSet({
