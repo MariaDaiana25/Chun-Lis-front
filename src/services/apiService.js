@@ -151,7 +151,19 @@ export const gameService = {
     method: "POST",
     body: { player_id, card_ids, target_set_index },
   });
-},
+  },
+
+    async getSets({ gameId, playerId }) {
+    const res = await fetch(`${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.GAME.SETS(gameId)}`, {
+      headers: { "X-Player-Id": playerId != null ? String(playerId) : "" },
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : [];
+    if (!res.ok) {
+      throw new Error(data?.detail || `${res.status} ${res.statusText}`);
+    }
+    return data; // arreglo de sets
+  },
 };
 
 /* ================= HANDS ================= */

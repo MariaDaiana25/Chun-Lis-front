@@ -1,5 +1,4 @@
-// src/pages/Mesa.jsx
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import "../styles/mesa.css";
 
@@ -7,14 +6,13 @@ import { useMesaGame } from "../hooks/useMesaGame.js";
 import TableCenter from "../components/TableCenter.jsx";
 import PlayerHand from "../components/mesa/PlayerHand.jsx";
 import DraftView from "../components/DraftView.jsx";
-
-import OpponentHud from "../components/mesa/OpponentHud.jsx";     
+import OpponentHud from "../components/mesa/OpponentHud.jsx";
 import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
+import PlayedSets from "../components/mesa/PlayedSets.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
-
   const firstFinite = (...vals) => {
     for (const v of vals) {
       const n = v == null ? NaN : Number(v);
@@ -32,7 +30,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   }
 
   const { state, actions, helpers } = useMesaGame({ gameId, playerId });
-  
   const {
     myHand,
     selected,
@@ -53,6 +50,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { onReponer, onDescartar, onEndTurn, onJugarSet } = actions;
   const { HAND_TARGET } = helpers;
 
+  const [showSets, setShowSets] = useState(false);
+
   const toggle = (uid) =>
     setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
 
@@ -61,7 +60,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const disableDiscard = finished;
   const disableEndTurn = !isMyTurn || finished;
 
-  // Mapea selected -> serverIds para el hook
   const handleDescartar = () => {
     const serverIds = selected
       .map((uid) => myHand.find((c) => c.id === uid))
@@ -71,25 +69,27 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const handleJugarSet = () => {
-  const serverIds = selected
-    .map((uid) => myHand.find((c) => c.id === uid))
-    .filter((c) => c?.fromServer)
-    .map((c) => String(c.serverId));
-  onJugarSet(serverIds);
-};
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    onJugarSet(serverIds);
+  };
 
-  // Rivales (posiciones simples, ajustá a tu seat map real)
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
   return (
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
-          {/* DRAFT arriba */}
           <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
 
-          {/* Centro de mesa (contador de mazo) */}
-          <TableCenter remainingDeck={remainingDeck} mesaSets={mesaSets} />
+          {/* 👇 Recuadro cliqueable */}
+          <TableCenter
+            remainingDeck={remainingDeck}
+            mesaSets={mesaSets}
+            onOpenSets={() => setShowSets(true)}
+          />
 
           {/* Rivales */}
           {rivals.map((r, idx) => (
@@ -106,33 +106,29 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           ))}
 
-          {/* Mano del jugador (sin botones) */}
-<PlayerHand
-  hand={myHand}
-  selectedIds={selected}
-  onToggle={toggle}
-  secrets={["S1", "S2", "S3"]}
-  onDescartar={handleDescartar}
-  onJugarSet={handleJugarSet}
-  onReponer={onReponer}
-  onPassAction={() => console.log("Pasar acción")}
-  onEndTurn={onEndTurn}
-  needToFull={needToFull}
-  isMyTurn={isMyTurn}
-  loading={loading}
-  errorText={error}
-  disableDraw={disableDraw}
-  disablePass={false}
-  disableDiscard={disableDiscard}
-  disableEndTurn={disableEndTurn}
-/>
+          {/* Mano del jugador */}
+          <PlayerHand
+            hand={myHand}
+            selectedIds={selected}
+            onToggle={toggle}
+            secrets={["S1", "S2", "S3"]}
+            onDescartar={handleDescartar}
+            onJugarSet={handleJugarSet}
+            onReponer={onReponer}
+            onPassAction={() => console.log("Pasar acción")}
+            onEndTurn={onEndTurn}
+            needToFull={needToFull}
+            isMyTurn={isMyTurn}
+            loading={loading}
+            errorText={error}
+            disableDraw={disableDraw}
+            disablePass={false}
+            disableDiscard={disableDiscard}
+            disableEndTurn={disableEndTurn}
+          />
 
-
-
-          {/* Banner de turno (arriba a la derecha) */}
           <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
 
-          {/* Overlay “¡Finalizaste tu turno!” */}
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
@@ -141,8 +137,22 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          {/* Overlay fin de partida */}
           <EndOverlay visible={finished} winner={winner} />
+
+          {/* 🔍 Modal con PlayedSets */}
+          {showSets && (
+            <div className="ps-modal__overlay" onClick={() => setShowSets(false)}>
+              <div className="ps-modal__dialog" onClick={(e) => e.stopPropagation()}>
+                <div className="ps-modal__head">
+                  <h3>Sets jugados</h3>
+                  <button className="ps-modal__close" onClick={() => setShowSets(false)}>
+                    ✕
+                  </button>
+                </div>
+                <PlayedSets gameId={gameId} playerId={playerId} autoRefreshMs={5000} />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
