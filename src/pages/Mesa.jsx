@@ -75,8 +75,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
-          {/* DRAFT arriba */}
-          <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
+          
+          {/* DRAFT en costado izquierdo */}
+          <div className="draft-left-side">
+            <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
+          </div>
 
           {/* Centro de mesa (contador de mazo) */}
           <TableCenter remainingDeck={remainingDeck} />
@@ -97,31 +100,29 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           ))}
 
           {/* Mano del jugador (sin botones) */}
-<PlayerHand
-  hand={myHand}
-  selectedIds={selected}
-  onToggle={toggle}
-  secrets={["S1", "S2", "S3"]}
-  onDescartar={handleDescartar}
-  onReponer={onReponer}
-  onPassAction={() => console.log("Pasar acción")}
-  onEndTurn={onEndTurn}
-  needToFull={needToFull}
-  isMyTurn={isMyTurn}
-  loading={loading}
-  errorText={error}
-  disableDraw={disableDraw}
-  disablePass={false}
-  disableDiscard={disableDiscard}
-  disableEndTurn={disableEndTurn}
-/>
-
-
+          <PlayerHand
+            hand={myHand}
+            selectedIds={selected}
+            onToggle={toggle}
+            secrets={["S1", "S2", "S3"]}
+            onDescartar={handleDescartar}
+            onReponer={onReponer}
+            onPassAction={() => console.log("Pasar acción")}
+            onEndTurn={onEndTurn}
+            needToFull={needToFull}
+            isMyTurn={isMyTurn}
+            loading={loading}
+            errorText={error}
+            disableDraw={disableDraw}
+            disablePass={false}
+            disableDiscard={disableDiscard}
+            disableEndTurn={disableEndTurn}
+          />
 
           {/* Banner de turno (arriba a la derecha) */}
           <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
 
-          {/* Overlay “¡Finalizaste tu turno!” */}
+          {/* Overlay "¡Finalizaste tu turno!" */}
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
