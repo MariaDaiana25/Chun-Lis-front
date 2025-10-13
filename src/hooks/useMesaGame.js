@@ -35,6 +35,9 @@ export function useMesaGame({ gameId, playerId }) {
   // --- Secrets ---
   const [mySecrets, setMySecrets] = useState([]);
 
+  // --- Mesa Sets ---
+  const [mesaSets, setMesaSets] = useState([]);
+
   // --- Mensaje "¡Finalizaste tu turno!" ---
   const [showTurnEnded, setShowTurnEnded] = useState(false);
 
@@ -307,6 +310,7 @@ export function useMesaGame({ gameId, playerId }) {
       await refreshTurnInfo();
       await refreshDecksCount();
       
+      // SOLUCIÓN APLICADA AQUÍ (Líneas 245-250):
       // Cargar draft y secrets solo una vez al inicio
       if (!draftLoadedRef.current) {
         await loadDraftCards();
@@ -338,13 +342,16 @@ export function useMesaGame({ gameId, playerId }) {
       isMyTurn,
       loading,
       error,
+      // SOLUCIÓN APLICADA AQUÍ (Líneas 275-281):
       // Draft + secrets + overlay turno
       draftCards,
       draftLoading,
       draftError,
       mySecrets,
+      mesaSets,
       showTurnEnded,
     },
+    // SOLUCIÓN APLICADA AQUÍ (Línea 284):
     actions: { onReponer, onDescartar, onJugarSet, onEndTurn },
     helpers: { HAND_TARGET },
   };

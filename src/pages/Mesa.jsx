@@ -49,7 +49,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     mySecrets,
     showTurnEnded,
   } = state;
+  
+  // SOLUCIÓN APLICADA AQUÍ (Línea 43):
   const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
+  
   const { HAND_TARGET } = helpers;
 
   const toggle = (uid) =>
@@ -85,6 +88,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
           
+          {/* SOLUCIÓN APLICADA AQUÍ (Líneas 80-84): */}
           {/* DRAFT en costado izquierdo */}
           <div className="draft-left-side">
             <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
