@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
 
@@ -25,17 +25,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const gameId =
     String(
-      gameIdProp ??
-        gUrl ??
-        partidaId ??
-        localStorage.getItem("partida_id") ??
-        ""
+      gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? ""
     ) || "";
   const playerId = firstFinite(
-    playerIdProp,
-    pUrl,
-    jugadorId,
-    Number(localStorage.getItem("player_id"))
+    playerIdProp, pUrl, jugadorId, Number(localStorage.getItem("player_id"))
   );
 
   if (!gameId || !Number.isFinite(playerId)) {
@@ -44,30 +37,23 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const { state, actions, helpers } = useMesaGame({ gameId, playerId });
   const {
-    myHand,
-    selected,
-    setSelected,
-    remainingDeck,
-    finished,
-    winner,
-    currentPlayerName,
-    isMyTurn,
-    loading,
-    error,
-    mesaSets,
-    draftCards,
-    draftLoading,
-    draftError,
-    mySecrets,
-    showTurnEnded,
+    myHand, selected, setSelected, remainingDeck, finished, winner,
+    currentPlayerName, isMyTurn, loading, error, mesaSets,
+    draftCards, draftLoading, draftError, mySecrets, showTurnEnded,
   } = state;
-  
-  // SOLUCIÓN APLICADA AQUÍ (Línea 43):
+
   const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
-  
   const { HAND_TARGET } = helpers;
 
+  // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
   const [showSets, setShowSets] = useState(false);
+
+  useEffect(() => {
+    if (!showSets) return;
+    const onKey = (e) => e.key === "Escape" && setShowSets(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showSets]);
 
   const toggle = (uid) =>
     setSelected((prev) =>
@@ -95,10 +81,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onJugarSet(serverIds);
   };
 
-  const goToGameList = () => {
-    navigate("/listarpartida");
-  };
-  // Rivales (posiciones simples, ajustá a tu seat map real)
+  const goToGameList = () => navigate("/listarpartida");
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
   return (
@@ -107,7 +90,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
           <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
 
-          {/* 👇 Recuadro cliqueable */}
+          {/* Llamada: TableCenter abre la ventana */}
           <TableCenter
             remainingDeck={remainingDeck}
             mesaSets={mesaSets}
@@ -129,7 +112,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           ))}
 
-          {/* Mano del jugador (sin botones) */}
+          {/* Mano del jugador */}
           <PlayerHand
             hand={myHand}
             selectedIds={selected}
@@ -150,13 +133,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             disableEndTurn={disableEndTurn}
           />
 
-          {/* Banner de turno (arriba a la derecha) */}
-          <TurnBadge
-            currentPlayerName={currentPlayerName}
-            isMyTurn={isMyTurn}
-          />
+          <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
 
-          {/* Overlay "¡Finalizaste tu turno!" */}
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
@@ -165,8 +143,68 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          {/* Overlay fin de partida */}
           <EndOverlay visible={finished} winner={winner} onBackToLobby={goToGameList} />
+
+          {/* ===== Ventana centrada grande con tu PlayedSets ===== */}
+          {showSets && (
+            <div
+              onClick={() => setShowSets(false)} 
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0,0,0,0.7)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 100,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()} 
+                style={{
+                  background: "#1b1b1b",
+                  color: "#fff",
+                  width: "82%",
+                  maxWidth: "1100px",
+                  maxHeight: "80vh",
+                  borderRadius: "12px",
+                  overflowY: "auto",
+                  padding: "20px",
+                  boxShadow: "0 10px 30px rgba(0,0,0,.5)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: "10px",
+                  }}
+                >
+                  <h2 style={{ margin: 0 }}>Sets jugados</h2>
+                  <button
+                    onClick={() => setShowSets(false)}
+                    style={{
+                      background: "#333",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "8px",
+                      padding: "6px 10px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cerrar
+                  </button>
+                </div>
+
+                <PlayedSets
+                  gameId={gameId}
+                  playerId={playerId}
+                  autoRefreshMs={4000}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
