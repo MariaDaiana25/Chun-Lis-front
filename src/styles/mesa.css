@@ -160,45 +160,97 @@
 .opp-hud .secrets { display: flex; gap: 6px; }
 
 /* =========================
-   Draft View (3 cartas superiores) - POSICIÓN CORREGIDA
+   Draft View en costado izquierdo - CARTAS FIJAS
    ========================= */
-.draft-container {
+.draft-left-side {
   position: absolute;
-  top: 5px; /* Mucho más arriba */
-  left: 50%;
-  transform: translateX(-50%);
+  left: 20px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+}
+
+.draft-container {
   display: flex;
-  gap: 6px;
-  z-index: 5; /* Debajo del centro pero arriba del fondo */
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 16px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+}
+
+.draft-header h3 {
+  color: #f0eade;
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 4px 0;
+  text-align: center;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  letter-spacing: 0.5px;
+}
+
+.draft-subtitle {
+  color: rgba(240, 234, 222, 0.7);
+  font-size: 10px;
+  text-align: center;
+  margin: 0 0 8px 0;
+  font-style: italic;
 }
 
 .draft-slot .mesa-card {
-  transform: scale(0.9); /* Un poco más pequeñas */
-  opacity: 0.9; /* Ligera transparencia para indicar que son solo visual */
+  transform: scale(0.9);
+  opacity: 0.9;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  cursor: default;
+  border: 1px solid rgba(240, 234, 222, 0.3); /* Borde más visible para cartas fijas */
 }
 
+.draft-slot .mesa-card:hover {
+  transform: scale(0.92);
+  opacity: 1;
+}
+
+/* Estados de loading y empty mejorados */
 .draft-loading {
   width: 84px;
   height: 120px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px dashed rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px dashed rgba(255, 255, 255, 0.2);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 11px;
   font-style: italic;
 }
 
+.draft-empty {
+  width: 84px;
+  height: 120px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11px;
+}
+
 .draft-error {
-  background: rgba(0, 0, 0, 0.8);
-  color: #ff6b6b;
-  padding: 8px 16px;
+  background: rgba(179, 38, 30, 0.3);
+  color: #ff8a80;
+  padding: 12px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 107, 107, 0.3);
-  font-size: 14px;
+  border: 1px solid rgba(255, 138, 128, 0.3);
+  font-size: 12px;
   text-align: center;
+  max-width: 100px;
+  line-height: 1.3;
 }
 
 /* =========================

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
 
 import { useMesaGame } from "../hooks/useMesaGame.js";
@@ -13,6 +13,8 @@ import PlayedSets from "../components/mesa/PlayedSets.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
+  const navigate = useNavigate();
+
   const firstFinite = (...vals) => {
     for (const v of vals) {
       const n = v == null ? NaN : Number(v);
@@ -22,8 +24,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const gameId =
-    String(gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? "") || "";
-  const playerId = firstFinite(playerIdProp, pUrl, jugadorId, Number(localStorage.getItem("player_id")));
+    String(
+      gameIdProp ??
+        gUrl ??
+        partidaId ??
+        localStorage.getItem("partida_id") ??
+        ""
+    ) || "";
+  const playerId = firstFinite(
+    playerIdProp,
+    pUrl,
+    jugadorId,
+    Number(localStorage.getItem("player_id"))
+  );
 
   if (!gameId || !Number.isFinite(playerId)) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
@@ -45,15 +58,21 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     draftCards,
     draftLoading,
     draftError,
+    mySecrets,
     showTurnEnded,
   } = state;
-  const { onReponer, onDescartar, onEndTurn, onJugarSet } = actions;
+  
+  // SOLUCIÓN APLICADA AQUÍ (Línea 43):
+  const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
+  
   const { HAND_TARGET } = helpers;
 
   const [showSets, setShowSets] = useState(false);
 
   const toggle = (uid) =>
-    setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
+    setSelected((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
+    );
 
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
   const disableDraw = finished;
@@ -76,6 +95,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onJugarSet(serverIds);
   };
 
+  const goToGameList = () => {
+    navigate("/listarpartida");
+  };
+  // Rivales (posiciones simples, ajustá a tu seat map real)
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
   return (
@@ -106,12 +129,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           ))}
 
-          {/* Mano del jugador */}
+          {/* Mano del jugador (sin botones) */}
           <PlayerHand
             hand={myHand}
             selectedIds={selected}
             onToggle={toggle}
-            secrets={["S1", "S2", "S3"]}
+            secrets={mySecrets}
             onDescartar={handleDescartar}
             onJugarSet={handleJugarSet}
             onReponer={onReponer}
@@ -127,8 +150,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             disableEndTurn={disableEndTurn}
           />
 
-          <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
+          {/* Banner de turno (arriba a la derecha) */}
+          <TurnBadge
+            currentPlayerName={currentPlayerName}
+            isMyTurn={isMyTurn}
+          />
 
+          {/* Overlay "¡Finalizaste tu turno!" */}
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
@@ -137,22 +165,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          <EndOverlay visible={finished} winner={winner} />
-
-          {/* 🔍 Modal con PlayedSets */}
-          {showSets && (
-            <div className="ps-modal__overlay" onClick={() => setShowSets(false)}>
-              <div className="ps-modal__dialog" onClick={(e) => e.stopPropagation()}>
-                <div className="ps-modal__head">
-                  <h3>Sets jugados</h3>
-                  <button className="ps-modal__close" onClick={() => setShowSets(false)}>
-                    ✕
-                  </button>
-                </div>
-                <PlayedSets gameId={gameId} playerId={playerId} autoRefreshMs={5000} />
-              </div>
-            </div>
-          )}
+          {/* Overlay fin de partida */}
+          <EndOverlay visible={finished} winner={winner} onBackToLobby={goToGameList} />
         </div>
       </div>
     </div>

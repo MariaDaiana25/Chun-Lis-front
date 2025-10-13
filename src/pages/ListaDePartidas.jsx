@@ -2,20 +2,22 @@ import React from "react";
 import PageNavigator from "../components/PageNavigator";
 import CrearPartidaButton from "../components/CrearPartidaButton";
 import ItemList from "../components/ItemList";
+import "../styles/lista-partidas.css";
 
 const ListaDePartidas = () => {
   return (
-    <div className="lista-partidas-container">
-      <h1>Partidas disponibles</h1>
+    <div className="lp-page">
+      <div className="lp-container">
+        <section className="lp-board">
+          <div className="lp-board-header">
+            <h1 className="lp-title">Partidas disponibles</h1>
+            <CrearPartidaButton />
+          </div>
 
-      {/* Botón de crear partida */}
-      <CrearPartidaButton onClick={() => console.log("Crear partida")} />
-
-      {/* Lista de partidas */}
-      <ItemList />
-
-      {/* Paginación */}
-      <PageNavigator />
+          <ItemList />
+          <PageNavigator />
+        </section>
+      </div>
     </div>
   );
 };

@@ -10,7 +10,7 @@ html, body, #root {
 /* evita scroll lateral por sub-píxeles o 100vw */
 body {
   overflow-x: hidden;
-  background: #ececec; /* tu gris de fondo */
+  background: #f70000; /* tu gris de fondo */
 }
 
 /* asegura que el contenedor raíz tenga alto de viewport */

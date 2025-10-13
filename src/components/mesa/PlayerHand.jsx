@@ -1,5 +1,8 @@
 import React from "react";
 import Card from "../Card.jsx";
+import secretBack from "../../assets/cards/06-secret_back.png";
+import secretMurderer from "../../assets/cards/03-secret_murderer.png";
+import secretAccomplice from "../../assets/cards/04-secret_accomplice.png";
 
 export default function PlayerHand({
   hand = [],
@@ -26,7 +29,7 @@ export default function PlayerHand({
   return (
     <div className="hud-bottom hud-tight">
       <div style={{ minHeight: 18, color: "#f0eade" }}>
-        {loading ? "Cargando..." : (errorText || "")}
+        {loading ? "Cargando..." : errorText || ""}
       </div>
 
       <div className="hand my-hand" style={{ transform: "scale(0.86)" }}>
@@ -45,9 +48,27 @@ export default function PlayerHand({
       </div>
 
       <div className="secrets">
-        {secrets.map((s, i) => (
-          <Card key={i} label={s} w={64} h={94} />
-        ))}
+        {secrets.map((secret, i) => {
+          let imgSrc = secretBack;
+          if (secret === "You're the Murderer!!") imgSrc = secretMurderer;
+          else if (secret === "You're the Accomplice!")
+            imgSrc = secretAccomplice;
+          // Si el jugador actual es el dueño, muestra el frente real, si no, siempre el back
+          return (
+            <img
+              key={i}
+              src={isMyTurn ? imgSrc : secretBack}
+              alt={`Secreto ${i + 1}`}
+              width={64}
+              height={94}
+              style={{
+                margin: "0 4px",
+                borderRadius: "8px",
+                boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+              }}
+            />
+          );
+        })}
       </div>
 
       <div className="controls" style={{ gap: 8 }}>
@@ -70,7 +91,9 @@ export default function PlayerHand({
         <button
           onClick={onDescartar}
           disabled={disableDiscard || selectedIds.length === 0 || !isMyTurn}
-          title={!isMyTurn ? "No es tu turno" : "Descartar cartas seleccionadas"}
+          title={
+            !isMyTurn ? "No es tu turno" : "Descartar cartas seleccionadas"
+          }
         >
           Descartar {selectedIds.length ? `(${selectedIds.length})` : ""}
         </button>
