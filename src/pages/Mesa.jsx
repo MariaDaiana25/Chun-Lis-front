@@ -1,10 +1,8 @@
-// src/pages/Mesa.jsx
 import React, { useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
 
 import { useMesaGame } from "../hooks/useMesaGame.js";
-
 import TableCenter from "../components/TableCenter.jsx";
 import PlayerHand from "../components/mesa/PlayerHand.jsx";
 import DraftView from "../components/DraftView.jsx";
@@ -17,7 +15,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
   const navigate = useNavigate();
 
-  // Toma el primer número válido
   const firstFinite = (...vals) => {
     for (const v of vals) {
       const n = v == null ? NaN : Number(v);
@@ -26,7 +23,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     return NaN;
   };
 
-  // Resolver IDs desde props, URL o localStorage
   const gameId =
     String(
       gameIdProp ??
@@ -46,12 +42,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
   }
 
-  // Hook con toda la lógica de juego/HTTP/polling
   const { state, actions, helpers } = useMesaGame({ gameId, playerId });
 
   const {
     myHand,
     selected,
+    setSelected,
     remainingDeck,
     finished,
     winner,
@@ -99,13 +95,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onJugarSet(serverIds);
   };
 
-  // Rivales (posiciones simples, ajustá a tu seat map real)
-  const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
-
-  // Volver al lobby (lo usa EndOverlay)
   const goToGameList = () => {
     navigate("/listarpartida");
   };
+  // Rivales (posiciones simples, ajustá a tu seat map real)
+  const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
   return (
     <div className="mesa-page fullscreen">
@@ -121,7 +115,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           {/* Centro de mesa (contador de mazo) */}
           <TableCenter remainingDeck={remainingDeck} mesaSets={mesaSets} />
 
-          {/* Rivales posicionados en la mesa */}
+          {/* Rivales */}
           {rivals.map((r, idx) => (
             <div
               key={idx}
@@ -172,7 +166,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          {/* Overlay fin de partida con ganador y volver al lobby */}
+          {/* Overlay fin de partida */}
           <EndOverlay visible={finished} winner={winner} onBackToLobby={goToGameList} />
         </div>
       </div>

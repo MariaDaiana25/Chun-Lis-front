@@ -1,4 +1,3 @@
-// src/components/mesa/EndOverlay.jsx
 export default function EndOverlay({ visible, winner, onBackToLobby }) {
   if (!visible) return null;
 
