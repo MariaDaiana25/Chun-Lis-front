@@ -32,6 +32,9 @@ export function useMesaGame({ gameId, playerId }) {
   const [draftLoading, setDraftLoading] = useState(false);
   const [draftError, setDraftError] = useState(null);
 
+  // --- Secrets ---
+  const [mySecrets, setMySecrets] = useState([]);
+
   // --- Mensaje "¡Finalizaste tu turno!" ---
   const [showTurnEnded, setShowTurnEnded] = useState(false);
 
@@ -189,6 +192,21 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
 
+  // --- Secrets ---
+  async function loadSecrets() {
+    if (!gameId || !Number.isFinite(playerId)) return;
+    try {
+      const secretsData = await api(`/game/${encodeURIComponent(gameId)}/secrets?player_id=${playerId}`, {
+        method: "GET",
+        playerId
+      });
+      setMySecrets(secretsData?.secrets || []);
+    } catch (e) {
+      console.error("Error cargando secrets:", e);
+      setMySecrets([]);
+    }
+  }
+
   // --- Finish game / Winner ---
   async function finishGameSafe() {
     try {
@@ -223,6 +241,24 @@ export function useMesaGame({ gameId, playerId }) {
     try {
       await ensureGameStarted();
       await handService.discard({ gameId, playerId, card_ids: serverIds });
+      await loadCards();
+      await refreshDecksCount();
+      await refreshTurnInfo();
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function onJugarSet(serverIds) {
+    if (finished) return setError("Partida finalizada.");
+    if (!serverIds?.length) return setError("Seleccioná al menos una carta.");
+    setLoading(true);
+    setError("");
+    try {
+      await ensureGameStarted();
+      // Aquí iría la lógica para jugar un set de cartas
       await loadCards();
       await refreshDecksCount();
       await refreshTurnInfo();
@@ -271,9 +307,10 @@ export function useMesaGame({ gameId, playerId }) {
       await refreshTurnInfo();
       await refreshDecksCount();
       
-      // Cargar draft solo una vez al inicio
+      // Cargar draft y secrets solo una vez al inicio
       if (!draftLoadedRef.current) {
         await loadDraftCards();
+        await loadSecrets();
         draftLoadedRef.current = true;
       }
     })();
@@ -301,13 +338,14 @@ export function useMesaGame({ gameId, playerId }) {
       isMyTurn,
       loading,
       error,
-      // Draft + overlay turno
+      // Draft + secrets + overlay turno
       draftCards,
       draftLoading,
       draftError,
+      mySecrets,
       showTurnEnded,
     },
-    actions: { onReponer, onDescartar, onEndTurn },
+    actions: { onReponer, onDescartar, onJugarSet, onEndTurn },
     helpers: { HAND_TARGET },
   };
 }

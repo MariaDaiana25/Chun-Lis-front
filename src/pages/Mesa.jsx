@@ -46,9 +46,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     draftCards,
     draftLoading,
     draftError,
+    mySecrets,
     showTurnEnded,
   } = state;
-  const { onReponer, onDescartar, onEndTurn } = actions;
+  const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
   const { HAND_TARGET } = helpers;
 
   const toggle = (uid) =>
@@ -66,6 +67,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       .filter((c) => c?.fromServer)
       .map((c) => String(c.serverId));
     onDescartar(serverIds);
+  };
+
+  const handleJugarSet = () => {
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    onJugarSet(serverIds);
   };
 
   // Rivales (posiciones simples, ajustá a tu seat map real)
@@ -104,8 +113,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             hand={myHand}
             selectedIds={selected}
             onToggle={toggle}
-            secrets={["S1", "S2", "S3"]}
+            secrets={mySecrets}
             onDescartar={handleDescartar}
+            onJugarSet={handleJugarSet}
             onReponer={onReponer}
             onPassAction={() => console.log("Pasar acción")}
             onEndTurn={onEndTurn}
