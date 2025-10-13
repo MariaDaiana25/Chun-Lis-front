@@ -8,7 +8,7 @@ import TableCenter from "../components/TableCenter.jsx";
 import PlayerHand from "../components/mesa/PlayerHand.jsx";
 import DraftView from "../components/DraftView.jsx";
 
-import OpponentHud from "../components/mesa/OpponentHud.jsx";     
+import OpponentHud from "../components/mesa/OpponentHud.jsx";
 import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 
@@ -24,14 +24,26 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const gameId =
-    String(gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? "") || "";
-  const playerId = firstFinite(playerIdProp, pUrl, jugadorId, Number(localStorage.getItem("player_id")));
+    String(
+      gameIdProp ??
+        gUrl ??
+        partidaId ??
+        localStorage.getItem("partida_id") ??
+        ""
+    ) || "";
+  const playerId = firstFinite(
+    playerIdProp,
+    pUrl,
+    jugadorId,
+    Number(localStorage.getItem("player_id"))
+  );
 
   if (!gameId || !Number.isFinite(playerId)) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
   }
 
   const { state, actions, helpers } = useMesaGame({ gameId, playerId });
+
   const {
     myHand,
     selected,
@@ -43,11 +55,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     isMyTurn,
     loading,
     error,
+    mesaSets,
     draftCards,
     draftLoading,
     draftError,
     mySecrets,
     showTurnEnded,
+    mySecrets,
   } = state;
   
   // SOLUCIÓN APLICADA AQUÍ (Línea 43):
@@ -56,7 +70,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { HAND_TARGET } = helpers;
 
   const toggle = (uid) =>
-    setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
+    setSelected((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
+    );
 
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
   const disableDraw = finished;
@@ -95,7 +111,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           </div>
 
           {/* Centro de mesa (contador de mazo) */}
-          <TableCenter remainingDeck={remainingDeck} />
+          <TableCenter remainingDeck={remainingDeck} mesaSets={mesaSets} />
 
           {/* Rivales */}
           {rivals.map((r, idx) => (
@@ -134,7 +150,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           />
 
           {/* Banner de turno (arriba a la derecha) */}
-          <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
+          <TurnBadge
+            currentPlayerName={currentPlayerName}
+            isMyTurn={isMyTurn}
+          />
 
           {/* Overlay "¡Finalizaste tu turno!" */}
           {showTurnEnded && (

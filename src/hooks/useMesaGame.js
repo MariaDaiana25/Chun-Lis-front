@@ -16,10 +16,13 @@ const AUTO_FILL_ON_ENTER = true;
 export function useMesaGame({ gameId, playerId }) {
   // --- Estado principal ---
   const [myHand, setMyHand] = useState([]);
+  const [mySecrets, setMySecrets] = useState([]);
   const [selected, setSelected] = useState([]);
   const [remainingDeck, setRemainingDeck] = useState(null);
   const [finished, setFinished] = useState(false);
   const [winner, setWinner] = useState(null);
+
+  const [mesaSets, setMesaSets] = useState([]);
 
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
@@ -47,6 +50,15 @@ export function useMesaGame({ gameId, playerId }) {
   );
 
   // --- Helpers HTTP y normalización ---
+  async function loadSecrets() {
+    if (!gameId || !playerId) return;
+    try {
+      const res = await api(`/game/${encodeURIComponent(gameId)}/secretos?player_id=${playerId}`, { playerId });
+      setMySecrets(res.secrets || []);
+    } catch (e) {
+      setMySecrets([]);
+    }
+  }
   async function api(path, { method = "GET", body, playerId } = {}) {
     const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
       method,
@@ -81,7 +93,7 @@ export function useMesaGame({ gameId, playerId }) {
     setRemainingDeck(remaining);
     if (typeof remaining === "number" && remaining <= 0) {
       setFinished(true);
-      finishGameSafe().catch(() => {});
+      finishGameSafe().catch(() => { });
     }
     localStorage.setItem(`deck_remaining_${id}`, String(remaining));
     window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
@@ -118,14 +130,14 @@ export function useMesaGame({ gameId, playerId }) {
       const info = await api(`/game/${encodeURIComponent(gameId)}/turns`, { playerId });
       setCurrentPlayerId(info.current_player_id);
       setCurrentPlayerName(info.current_player_name);
-    } catch {}
+    } catch { }
   }
 
   async function refreshDecksCount() {
     try {
       const d = await api(`/game/${encodeURIComponent(gameId)}/decks`, { playerId });
       setDeckRemainingLS(gameId, d.regular_deck_count);
-    } catch {}
+    } catch { }
   }
 
   async function loadCards() {
@@ -151,7 +163,7 @@ export function useMesaGame({ gameId, playerId }) {
     let safety = 20;
     let len = myHand.length;
     while (safety-- > 0 && len < HAND_TARGET && !finished) {
-      try { await ensureGameStarted(); } catch {}
+      try { await ensureGameStarted(); } catch { }
       const res = await cardService.drawFromDeck({ gameId, playerId });
       const normalized = normalizeCards(res?.player_hand).slice(0, HAND_TARGET);
       setMyHand(normalized);
@@ -218,7 +230,7 @@ export function useMesaGame({ gameId, playerId }) {
         playerId,
       });
       setWinner(res?.winner || null);
-    } catch {}
+    } catch { }
   }
 
   // --- Acciones expuestas a la UI ---
@@ -292,6 +304,44 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
 
+  async function onJugarSet(selectedCards) {
+    if (!selectedCards?.length) {
+      setError("Seleccioná al menos una carta para jugar el set.");
+      return;
+    }
+    if (selectedCards.length == 0) return;
+
+    try {
+      const response = await gameService.playSet({
+        game_id: gameId,
+        player_id: playerId,
+        card_ids: selectedCards,
+      });
+
+      console.log("✅ Set jugado correctamente:", response);
+
+      // Actualizá estado de mesa y mano después de jugar
+      await loadCards();
+      await refreshTurnInfo();
+      await refreshDecksCount();
+      setMesaSets((prev) => [
+        ...prev,
+        {
+          playerId,
+          playerName: currentPlayerName,
+          cards: normalizeCards(selectedCards),
+        },
+      ]);
+    } catch (error) {
+      console.error("❌ Error al jugar set:", error);
+      setError(error?.message || "Error al jugar set.");
+    }
+  }
+
+  async function refreshMesa() {
+    const res = await api(`/game/${encodeURIComponent(gameId)}/mesa`, { playerId });
+    setMesaSets(res.sets || []);
+  }
   // --- Inicialización y polling ---
   const didInitRef = useRef(false);
   const draftLoadedRef = useRef(false); // Nuevo ref para controlar carga única del draft
@@ -317,6 +367,8 @@ export function useMesaGame({ gameId, playerId }) {
         await loadSecrets();
         draftLoadedRef.current = true;
       }
+      await loadDraftCards();
+      await loadSecrets();
     })();
     return () => clearDeckRemainingLS(gameId);
   }, [gameId, playerId]);
@@ -326,6 +378,7 @@ export function useMesaGame({ gameId, playerId }) {
     const id = setInterval(() => {
       refreshTurnInfo();
       refreshDecksCount();
+      //refreshMesa();
     }, POLL_MS);
     return () => clearInterval(id);
   }, [gameId, playerId]);
@@ -344,12 +397,15 @@ export function useMesaGame({ gameId, playerId }) {
       error,
       // SOLUCIÓN APLICADA AQUÍ (Líneas 275-281):
       // Draft + secrets + overlay turno
+      mesaSets,
+      // Draft + overlay turno
       draftCards,
       draftLoading,
       draftError,
       mySecrets,
       mesaSets,
       showTurnEnded,
+      mySecrets,
     },
     // SOLUCIÓN APLICADA AQUÍ (Línea 284):
     actions: { onReponer, onDescartar, onJugarSet, onEndTurn },
