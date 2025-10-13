@@ -1,6 +1,5 @@
-// src/pages/Mesa.jsx
 import React, { useMemo } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
 
 import { useMesaGame } from "../hooks/useMesaGame.js";
@@ -14,6 +13,7 @@ import EndOverlay from "../components/mesa/EndOverlay.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
+  const navigate = useNavigate();
 
   const firstFinite = (...vals) => {
     for (const v of vals) {
@@ -61,7 +61,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     draftError,
     mySecrets,
     showTurnEnded,
-    mySecrets,
   } = state;
   
   // SOLUCIÓN APLICADA AQUÍ (Línea 43):
@@ -96,6 +95,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onJugarSet(serverIds);
   };
 
+  const goToGameList = () => {
+    navigate("/listarpartida");
+  };
   // Rivales (posiciones simples, ajustá a tu seat map real)
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
@@ -165,7 +167,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           )}
 
           {/* Overlay fin de partida */}
-          <EndOverlay visible={finished} winner={winner} />
+          <EndOverlay visible={finished} winner={winner} onBackToLobby={goToGameList} />
         </div>
       </div>
     </div>

@@ -1,28 +1,19 @@
 // src/hooks/useMesaGame.js
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { handService, cardService, gameService } from "../services/apiService.js";
 import API_CONFIG from "../config/api.js";
 
-/* ============================================
-   🔧 Constantes de configuración
-   ============================================ */
 const HAND_TARGET = 6;
 const POLL_MS = 2500;
 const AUTO_FILL_ON_ENTER = true;
 
-/* ============================================
-   🔹 Hook principal: useMesaGame
-   ============================================ */
 export function useMesaGame({ gameId, playerId }) {
-  // --- Estado principal ---
   const [myHand, setMyHand] = useState([]);
-  const [mySecrets, setMySecrets] = useState([]);
   const [selected, setSelected] = useState([]);
   const [remainingDeck, setRemainingDeck] = useState(null);
   const [finished, setFinished] = useState(false);
   const [winner, setWinner] = useState(null);
 
-  const [mesaSets, setMesaSets] = useState([]);
 
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
@@ -30,7 +21,6 @@ export function useMesaGame({ gameId, playerId }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  // --- Draft (peek 3 cartas) ---
   const [draftCards, setDraftCards] = useState([]);
   const [draftLoading, setDraftLoading] = useState(false);
   const [draftError, setDraftError] = useState(null);
@@ -44,10 +34,14 @@ export function useMesaGame({ gameId, playerId }) {
   // --- Mensaje "¡Finalizaste tu turno!" ---
   const [showTurnEnded, setShowTurnEnded] = useState(false);
 
-  const isMyTurn = useMemo(
-    () => Number(currentPlayerId) === Number(playerId),
-    [currentPlayerId, playerId]
-  );
+  const isMyTurn =
+    currentPlayerId != null &&
+    playerId != null &&
+    String(currentPlayerId) === String(playerId);
+
+  // ✅ displayTurnName sin lobby: /turns → (si soy yo) localStorage
+  const displayTurnName =
+    currentPlayerName || (isMyTurn ? (localStorage.getItem("player_name") || "") : "");
 
   // --- Helpers HTTP y normalización ---
   async function loadSecrets() {
@@ -60,17 +54,20 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
   async function api(path, { method = "GET", body, playerId } = {}) {
+    const headers = { "X-Player-Id": String(playerId ?? "") };
+    if (method !== "GET") headers["Content-Type"] = "application/json";
     const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
       method,
-      headers: {
-        "Content-Type": "application/json",
-        "X-Player-Id": String(playerId ?? ""),
-      },
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
-    if (!res.ok) throw new Error(data?.detail || `${res.status} ${res.statusText}`);
+    if (!res.ok) {
+      const err = new Error(data?.detail || `${res.status} ${res.statusText}`);
+      err.status = res.status;
+      throw err;
+    }
     return data;
   }
 
@@ -89,15 +86,15 @@ export function useMesaGame({ gameId, playerId }) {
     });
   }
 
-  function setDeckRemainingLS(id, remaining) {
+  const setDeckRemainingLS = useCallback((id, remaining) => {
     setRemainingDeck(remaining);
+    localStorage.setItem(`deck_remaining_${id}`, String(remaining));
+    window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
     if (typeof remaining === "number" && remaining <= 0) {
       setFinished(true);
       finishGameSafe().catch(() => { });
     }
-    localStorage.setItem(`deck_remaining_${id}`, String(remaining));
-    window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
-  }
+  }, []);
 
   function clearDeckRemainingLS(id) {
     setRemainingDeck(null);
@@ -107,7 +104,15 @@ export function useMesaGame({ gameId, playerId }) {
     window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining: null } }));
   }
 
-  // --- Funciones principales ---
+  const needToFull = Math.max(0, HAND_TARGET - myHand.length);
+  const disableDraw = finished;
+  const disableDiscard = finished;
+  const disableEndTurn = !isMyTurn;
+
+  const toggleSelect = useCallback((uid) => {
+    setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
+  }, []);
+
   async function ensureGameStarted() {
     if (!gameId) return;
     const flagKey = `game_started_${gameId}`;
@@ -126,6 +131,7 @@ export function useMesaGame({ gameId, playerId }) {
   }
 
   async function refreshTurnInfo() {
+    if (!gameId) return;
     try {
       const info = await api(`/game/${encodeURIComponent(gameId)}/turns`, { playerId });
       setCurrentPlayerId(info.current_player_id);
@@ -134,6 +140,7 @@ export function useMesaGame({ gameId, playerId }) {
   }
 
   async function refreshDecksCount() {
+    if (!gameId) return;
     try {
       const d = await api(`/game/${encodeURIComponent(gameId)}/decks`, { playerId });
       setDeckRemainingLS(gameId, d.regular_deck_count);
@@ -141,7 +148,7 @@ export function useMesaGame({ gameId, playerId }) {
   }
 
   async function loadCards() {
-    if (!gameId || !Number.isFinite(playerId)) return 0;
+    if (!gameId) return 0;
     setLoading(true);
     setError("");
     try {
@@ -159,7 +166,7 @@ export function useMesaGame({ gameId, playerId }) {
   }
 
   async function autoReponer() {
-    if (!gameId || !Number.isFinite(playerId) || finished) return;
+    if (!gameId || finished) return;
     let safety = 20;
     let len = myHand.length;
     while (safety-- > 0 && len < HAND_TARGET && !finished) {
@@ -170,7 +177,6 @@ export function useMesaGame({ gameId, playerId }) {
       len = normalized.length;
       if (typeof res?.remaining_deck === "number") setDeckRemainingLS(gameId, res.remaining_deck);
       if (len >= HAND_TARGET) break;
-      if (res?.remaining_deck <= 0) break;
     }
   }
 
@@ -233,7 +239,6 @@ export function useMesaGame({ gameId, playerId }) {
     } catch { }
   }
 
-  // --- Acciones expuestas a la UI ---
   async function onReponer() {
     if (finished) return setError("Partida finalizada.");
     try {
@@ -250,12 +255,22 @@ export function useMesaGame({ gameId, playerId }) {
 
   async function onDescartar(serverIds) {
     if (finished) return setError("Partida finalizada.");
-    if (!serverIds?.length) return setError("Seleccioná al menos una carta.");
+    if (!isMyTurn) return setError("No es tu turno para descartar cartas.");
+
+    let ids = serverIds;
+    if (!ids || !ids.length) {
+      ids = selected
+        .map((uid) => myHand.find((c) => c.id === uid))
+        .filter((c) => c?.fromServer)
+        .map((c) => String(c.serverId));
+    }
+    if (!ids?.length) return setError("Seleccioná al menos una carta válida.");
+
     setLoading(true);
     setError("");
     try {
       await ensureGameStarted();
-      await handService.discard({ gameId, playerId, card_ids: serverIds });
+      await handService.discard({ gameId, playerId, card_ids: ids });
       await loadCards();
       await refreshDecksCount();
       await refreshTurnInfo();
@@ -295,7 +310,6 @@ export function useMesaGame({ gameId, playerId }) {
       // Mostrar mensaje "¡Finalizaste tu turno!"
       setShowTurnEnded(true);
       setTimeout(() => setShowTurnEnded(false), 2500);
-
       await refreshTurnInfo();
     } catch (e) {
       setError(e?.message || String(e));
@@ -350,8 +364,9 @@ export function useMesaGame({ gameId, playerId }) {
     if (didInitRef.current) return;
     didInitRef.current = true;
     (async () => {
-      if (!gameId || !Number.isFinite(playerId)) {
+      if (!gameId) {
         setError("Falta gameId o playerId.");
+        console.warn("[init] IDs inválidos", { gameId, playerId });
         return;
       }
       await ensureGameStarted();

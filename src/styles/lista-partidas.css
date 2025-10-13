@@ -1,0 +1,90 @@
+/* ======== Página Lista de Partidas (namespace lp-*) ======== */
+:root{
+  --lp-bg: radial-gradient(circle at top, #5c1a1a 0%, #2b0a0a 70%);
+  --lp-content-w: 780px; 
+}
+
+.lp-page {
+  min-height: 100vh;
+  background: var(--lp-bg);
+}
+
+.lp-container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+
+.lp-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 20px;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 16px;
+}
+
+/* Todos los hijos del panel comparten el mismo ancho centrado */
+.lp-board > * {
+  width: min(100%, var(--lp-content-w));
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Header dentro del panel: título + botón */
+.lp-board-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(0,0,0,.28);
+  border: 1px solid rgba(255,255,255,.10);
+  backdrop-filter: blur(3px);
+}
+
+/* Título estilizado */
+.lp-title {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.2;
+  color: #f4eade;
+  letter-spacing: 0.2px;
+  text-shadow: 0 1px 0 rgba(0,0,0,.4);
+}
+
+/* El botón dentro del header: un pelín más compacto */
+.lp-board-header .crear-partida-btn {
+  padding: 10px 18px;
+  min-height: 42px;
+  font-size: 15px;
+  box-shadow: 0 6px 14px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.35);
+}
+
+/* La tarjeta/lista y el paginador usan el mismo ancho */
+.lp-board .item-list-container {
+  margin: 0 !important;
+  width: 100%;
+  max-width: var(--lp-content-w);
+}
+.lp-board .page-navigator {
+  width: min(100%, var(--lp-content-w));
+  padding-top: 8px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .lp-container { padding: 16px 12px; }
+  .lp-board { padding: 20px 12px; gap: 12px; }
+  .lp-board-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .lp-title { font-size: 24px; }
+  .lp-board-header .crear-partida-btn { width: 100%; }
+}
