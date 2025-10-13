@@ -28,7 +28,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // Resolver IDs desde props, URL o localStorage
   const gameId =
-    String(gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? "") || "";
+    String(
+      gameIdProp ??
+        gUrl ??
+        partidaId ??
+        localStorage.getItem("partida_id") ??
+        ""
+    ) || "";
   const playerId = firstFinite(
     playerIdProp,
     pUrl,
@@ -53,13 +59,47 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     isMyTurn,
     loading,
     error,
-    displayTurnName, // ← añadido: nombre ya con fallback visible para todos
+    mesaSets,
+    draftCards,
+    draftLoading,
+    draftError,
+    mySecrets,
+    showTurnEnded,
   } = state;
+  
+  // SOLUCIÓN APLICADA AQUÍ (Línea 43):
+  const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
+  
+  const { HAND_TARGET } = helpers;
 
-  const { onReponer, onDescartar, onEndTurn, toggleSelect } = actions;
-  const { needToFull, disableDraw, disableDiscard, disableEndTurn } = helpers;
+  const toggle = (uid) =>
+    setSelected((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
+    );
 
-  // Rivales (placeholder, podés calcularlos según maxPlayers)
+  const needToFull = Math.max(0, HAND_TARGET - myHand.length);
+  const disableDraw = finished;
+  const disableDiscard = finished;
+  const disableEndTurn = !isMyTurn || finished;
+
+  // Mapea selected -> serverIds para el hook
+  const handleDescartar = () => {
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    onDescartar(serverIds);
+  };
+
+  const handleJugarSet = () => {
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    onJugarSet(serverIds);
+  };
+
+  // Rivales (posiciones simples, ajustá a tu seat map real)
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
 
   // Volver al lobby (lo usa EndOverlay)
@@ -70,9 +110,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   return (
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
-        <div className="mesa-cloth fill">{/* position: relative en CSS */} 
-          {/* Centro: contador de mazo */}
-          <TableCenter remainingDeck={remainingDeck} />
+        <div className="mesa-cloth fill" style={{ position: "relative" }}>
+          
+          {/* SOLUCIÓN APLICADA AQUÍ (Líneas 80-84): */}
+          {/* DRAFT en costado izquierdo */}
+          <div className="draft-left-side">
+            <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
+          </div>
+
+          {/* Centro de mesa (contador de mazo) */}
+          <TableCenter remainingDeck={remainingDeck} mesaSets={mesaSets} />
 
           {/* Rivales posicionados en la mesa */}
           {rivals.map((r, idx) => (
@@ -89,38 +136,39 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           ))}
 
-          {/* HUD del jugador */}
+          {/* Mano del jugador (sin botones) */}
           <PlayerHand
             hand={myHand}
             selectedIds={selected}
-            onToggle={toggleSelect}
-            secrets={["S1", "S2", "S3"]}
-            onDescartar={() => onDescartar()} // el hook usa 'selected' si no le pasás IDs
+            onToggle={toggle}
+            secrets={mySecrets}
+            onDescartar={handleDescartar}
+            onJugarSet={handleJugarSet}
             onReponer={onReponer}
-            onPassAction={() => {}}
+            onPassAction={() => console.log("Pasar acción")}
             onEndTurn={onEndTurn}
             needToFull={needToFull}
             isMyTurn={isMyTurn}
-            disableDraw={disableDraw}
-            disablePass={true}
-            disableDiscard={disableDiscard}
-            disableEndTurn={disableEndTurn}
             loading={loading}
             errorText={error}
+            disableDraw={disableDraw}
+            disablePass={false}
+            disableDiscard={disableDiscard}
+            disableEndTurn={disableEndTurn}
           />
 
-          {/* Banner de turno */}
-          {typeof TurnBadge === "function" ? (
-            <TurnBadge
-              currentPlayerName={displayTurnName || currentPlayerName}
-              isMyTurn={isMyTurn}
-            />
-          ) : (
-            <div className="turn-banner">
-              Jugador en turno: {(displayTurnName || currentPlayerName) || "-"}
-              {isMyTurn
-                ? <strong> (¡ES TU TURNO!)</strong>
-                : (displayTurnName || currentPlayerName) ? " (Esperando...)" : ""}
+          {/* Banner de turno (arriba a la derecha) */}
+          <TurnBadge
+            currentPlayerName={currentPlayerName}
+            isMyTurn={isMyTurn}
+          />
+
+          {/* Overlay "¡Finalizaste tu turno!" */}
+          {showTurnEnded && (
+            <div className="turn-ended-overlay">
+              <div className="turn-ended-message">
+                <h2>¡Finalizaste tu turno!</h2>
+              </div>
             </div>
           )}
 

@@ -10,6 +10,7 @@ const API_CONFIG = {
       LIST: "/game/list-games",
       START: "/game/start-game/{game_id}",   // ← usa {game_id}
       END_TURN: "/game/end-turn",
+      PLAY_SET: (game_id) => `/game/${game_id}/play/set`,
     },
     HAND: {
       GET: "/game/{game_id}/players/{player_id}/cards",

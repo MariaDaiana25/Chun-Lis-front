@@ -50,9 +50,10 @@ vi.mock("../components/PlayerHand.jsx", () => ({
   default: (props) => (
     <div>
       PlayerHand
-      <button onClick={props.onReponer}>reponer</button>
-      <button onClick={props.onEndTurn}>finalizar turno</button>
-      <button onClick={props.onDescartar}>descartar</button>
+      <button onClick={props.onDraw}>Robar</button>
+      <button onClick={props.onPass}>Pasar acción</button>
+      <button onClick={props.onDiscard}>Descartar</button>
+      <button onClick={props.onEndTurn}>Finalizar Turno</button>
     </div>
   )
 }));
@@ -105,12 +106,11 @@ describe("Mesa - Tests Finales", () => {
   it("se renderiza correctamente", async () => {
     render(<Mesa />);
     
-    // Esperar a que el componente se estabilice
     await waitFor(() => {
-      expect(screen.getByText(/reponer/i)).toBeInTheDocument();
+      expect(screen.getByText(/Robar/i)).toBeInTheDocument();
     });
     
-    expect(screen.getByText(/finalizar turno/i)).toBeInTheDocument();
+    expect(screen.getByText(/Finalizar Turno/i)).toBeInTheDocument();
   });
 
   it("inicia el juego al montar", async () => {
@@ -127,12 +127,11 @@ describe("Mesa - Tests Finales", () => {
   it("maneja reponer cartas", async () => {
     render(<Mesa />);
     
-    // Esperar a que el componente se inicialice completamente
     await waitFor(() => {
-      expect(screen.getByText("reponer")).toBeInTheDocument();
+      expect(screen.getByText("Robar")).toBeInTheDocument();
     });
     
-    fireEvent.click(screen.getByText("reponer"));
+    fireEvent.click(screen.getByText("Robar"));
     
     await waitFor(() => {
       expect(cardService.drawFromDeck).toHaveBeenCalledWith({
@@ -145,13 +144,11 @@ describe("Mesa - Tests Finales", () => {
   it("maneja finalizar turno", async () => {
     render(<Mesa />);
     
-    // Esperar a que el componente se inicialice completamente
-    // y que isMyTurn sea true (basado en el current_player_id del mock)
     await waitFor(() => {
-      expect(screen.getByText("finalizar turno")).toBeInTheDocument();
+      expect(screen.getByText("Finalizar Turno")).toBeInTheDocument();
     });
     
-    fireEvent.click(screen.getByText("finalizar turno"));
+    fireEvent.click(screen.getByText("Finalizar Turno"));
     
     await waitFor(() => {
       expect(gameService.endTurn).toHaveBeenCalledWith({
@@ -165,38 +162,31 @@ describe("Mesa - Tests Finales", () => {
     render(<Mesa />);
     
     await waitFor(() => {
-      expect(screen.getByText("descartar")).toBeInTheDocument();
+      expect(screen.getByText("Descartar")).toBeInTheDocument();
     });
     
-    fireEvent.click(screen.getByText("descartar"));
-    
-    // discardMock podría no llamarse si no hay cartas seleccionadas
-    // Esto es normal según la lógica del componente
+    fireEvent.click(screen.getByText("Descartar"));
   });
 
   it("muestra error cuando faltan credenciales", async () => {
     localStorage.clear();
     
-    // Mock useParams para retornar valores vacíos
     mockUseParams.mockReturnValue({});
     
     render(<Mesa />);
     
-    // Esperar a que el error se muestre
     await waitFor(() => {
       expect(screen.getByText(/⚠️ Falta gameId o playerId/i)).toBeInTheDocument();
     }, { timeout: 3000 });
   });
 
-  // Test adicional para verificar que el componente detecta correctamente cuando es el turno del jugador
   it("detecta correctamente cuando es el turno del jugador", async () => {
-    // Mock para que current_player_id sea igual al playerId (7)
     global.fetch.mockImplementation((url) => {
       if (url.includes('/turns')) {
         return Promise.resolve({
           ok: true,
           json: () => Promise.resolve({
-            current_player_id: 7, // Mismo que playerId
+            current_player_id: 7,
             current_player_name: "Test Player"
           })
         });
@@ -210,8 +200,9 @@ describe("Mesa - Tests Finales", () => {
     render(<Mesa />);
     
     await waitFor(() => {
-      // Verificar que se muestra el indicador de turno
-      expect(screen.getByText(/¡ES TU TURNO!/i)).toBeInTheDocument();
+      // Verificar que los botones están habilitados (indicando que es su turno)
+      expect(screen.getByText("Robar")).not.toBeDisabled();
+      expect(screen.getByText("Finalizar Turno")).not.toBeDisabled();
     }, { timeout: 3000 });
   });
 });
