@@ -8,7 +8,7 @@ import TableCenter from "../components/TableCenter.jsx";
 import PlayerHand from "../components/mesa/PlayerHand.jsx";
 import DraftView from "../components/DraftView.jsx";
 
-import OpponentHud from "../components/mesa/OpponentHud.jsx";     
+import OpponentHud from "../components/mesa/OpponentHud.jsx";
 import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 
@@ -24,15 +24,26 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const gameId =
-    String(gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? "") || "";
-  const playerId = firstFinite(playerIdProp, pUrl, jugadorId, Number(localStorage.getItem("player_id")));
+    String(
+      gameIdProp ??
+        gUrl ??
+        partidaId ??
+        localStorage.getItem("partida_id") ??
+        ""
+    ) || "";
+  const playerId = firstFinite(
+    playerIdProp,
+    pUrl,
+    jugadorId,
+    Number(localStorage.getItem("player_id"))
+  );
 
   if (!gameId || !Number.isFinite(playerId)) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
   }
 
   const { state, actions, helpers } = useMesaGame({ gameId, playerId });
-  
+
   const {
     myHand,
     selected,
@@ -49,12 +60,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     draftLoading,
     draftError,
     showTurnEnded,
+    mySecrets,
   } = state;
   const { onReponer, onDescartar, onEndTurn, onJugarSet } = actions;
   const { HAND_TARGET } = helpers;
 
   const toggle = (uid) =>
-    setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
+    setSelected((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
+    );
 
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
   const disableDraw = finished;
@@ -71,12 +85,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const handleJugarSet = () => {
-  const serverIds = selected
-    .map((uid) => myHand.find((c) => c.id === uid))
-    .filter((c) => c?.fromServer)
-    .map((c) => String(c.serverId));
-  onJugarSet(serverIds);
-};
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    onJugarSet(serverIds);
+  };
 
   // Rivales (posiciones simples, ajustá a tu seat map real)
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
@@ -86,7 +100,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
           {/* DRAFT arriba */}
-          <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
+          <DraftView
+            draftCards={draftCards}
+            loading={draftLoading}
+            error={draftError}
+          />
 
           {/* Centro de mesa (contador de mazo) */}
           <TableCenter remainingDeck={remainingDeck} mesaSets={mesaSets} />
@@ -107,30 +125,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           ))}
 
           {/* Mano del jugador (sin botones) */}
-<PlayerHand
-  hand={myHand}
-  selectedIds={selected}
-  onToggle={toggle}
-  secrets={["S1", "S2", "S3"]}
-  onDescartar={handleDescartar}
-  onJugarSet={handleJugarSet}
-  onReponer={onReponer}
-  onPassAction={() => console.log("Pasar acción")}
-  onEndTurn={onEndTurn}
-  needToFull={needToFull}
-  isMyTurn={isMyTurn}
-  loading={loading}
-  errorText={error}
-  disableDraw={disableDraw}
-  disablePass={false}
-  disableDiscard={disableDiscard}
-  disableEndTurn={disableEndTurn}
-/>
-
-
+          <PlayerHand
+            hand={myHand}
+            selectedIds={selected}
+            onToggle={toggle}
+            secrets={mySecrets}
+            onDescartar={handleDescartar}
+            onJugarSet={handleJugarSet}
+            onReponer={onReponer}
+            onPassAction={() => console.log("Pasar acción")}
+            onEndTurn={onEndTurn}
+            needToFull={needToFull}
+            isMyTurn={isMyTurn}
+            loading={loading}
+            errorText={error}
+            disableDraw={disableDraw}
+            disablePass={false}
+            disableDiscard={disableDiscard}
+            disableEndTurn={disableEndTurn}
+          />
 
           {/* Banner de turno (arriba a la derecha) */}
-          <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
+          <TurnBadge
+            currentPlayerName={currentPlayerName}
+            isMyTurn={isMyTurn}
+          />
 
           {/* Overlay “¡Finalizaste tu turno!” */}
           {showTurnEnded && (
