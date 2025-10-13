@@ -59,10 +59,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     draftCards,
     draftLoading,
     draftError,
+    mySecrets,
     showTurnEnded,
     mySecrets,
   } = state;
-  const { onReponer, onDescartar, onEndTurn, onJugarSet } = actions;
+  
+  // SOLUCIÓN APLICADA AQUÍ (Línea 43):
+  const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
+  
   const { HAND_TARGET } = helpers;
 
   const toggle = (uid) =>
@@ -99,12 +103,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
-          {/* DRAFT arriba */}
-          <DraftView
-            draftCards={draftCards}
-            loading={draftLoading}
-            error={draftError}
-          />
+          
+          {/* SOLUCIÓN APLICADA AQUÍ (Líneas 80-84): */}
+          {/* DRAFT en costado izquierdo */}
+          <div className="draft-left-side">
+            <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
+          </div>
 
           {/* Centro de mesa (contador de mazo) */}
           <TableCenter remainingDeck={remainingDeck} mesaSets={mesaSets} />
@@ -151,7 +155,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             isMyTurn={isMyTurn}
           />
 
-          {/* Overlay “¡Finalizaste tu turno!” */}
+          {/* Overlay "¡Finalizaste tu turno!" */}
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
