@@ -5,8 +5,11 @@
   padding: 12px;
   background: rgba(0,0,0,0.25);
   border-radius: 12px;
-  max-height: 40vh;
-  overflow: auto;
+
+  /* 🔄 Ajustes nuevos */
+  max-height: none;         /* permite crecer sin límite */
+  overflow: visible;        /* desactiva el scroll interno */
+  transition: max-height 0.3s ease; /* suaviza la expansión */
 }
 
 .ps-title {

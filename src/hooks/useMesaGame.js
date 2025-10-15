@@ -439,6 +439,19 @@ async function refreshPlayedSets() {
     return () => clearInterval(id);
   }, [gameId, playerId]);
 
+    useEffect(() => {
+    if (!gameId) return;
+
+    const SETS_POLL_MS = 5000;
+
+    const id = setInterval(() => {
+      refreshPlayedSets(); 
+    }, SETS_POLL_MS);
+    refreshPlayedSets();
+
+    return () => clearInterval(id);
+  }, [gameId, playerId]);
+
   // ===============================
   // 📤 Return del hook
   // ===============================
