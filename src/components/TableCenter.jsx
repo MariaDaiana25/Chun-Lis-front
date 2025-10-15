@@ -1,4 +1,3 @@
-// src/components/TableCenter.jsx
 import React from "react";
 import Card from "./Card.jsx";
 import { cardImages } from "../assets/cards/cardImages.js";
@@ -6,7 +5,7 @@ import { cardImages } from "../assets/cards/cardImages.js";
 const DECK_W = 120;
 const DECK_H = 170;
 
-export default function TableCenter({ remainingDeck, mesaSets = [] }) {
+export default function TableCenter({ remainingDeck, mesaSets = [], onOpenSets }) {
   const ended = Number.isFinite(remainingDeck) && remainingDeck <= 0;
 
   return (
@@ -44,7 +43,7 @@ export default function TableCenter({ remainingDeck, mesaSets = [] }) {
         <Card label="DESCARTE" w={DECK_W} h={DECK_H} />
       </div>
 
-      {/* Cartas jugadas en la mesa */}
+      {/* Recuadro de sets jugados */}
       <div
         className="mesa-cards"
         style={{
@@ -58,7 +57,10 @@ export default function TableCenter({ remainingDeck, mesaSets = [] }) {
           background: "rgba(0,0,0,0.1)",
           borderRadius: "12px",
           padding: "8px",
+          cursor: "pointer",
         }}
+        title="Ver sets jugados"
+        onClick={() => onOpenSets && onOpenSets()}
       >
         {mesaSets.length > 0 ? (
           mesaSets.map((set, i) => (
