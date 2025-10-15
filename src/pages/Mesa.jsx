@@ -145,8 +145,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           )}
 
           <EndOverlay visible={finished} winner={winner} onBackToLobby={goToGameList} />
-
-          {/* ===== Ventana centrada grande con tu PlayedSets ===== */}
           {showSets && (
             <div
               onClick={() => setShowSets(false)} 
@@ -199,9 +197,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 </div>
 
                 <PlayedSets
-                  gameId={gameId}
-                  playerId={playerId}
-                  autoRefreshMs={4000}
+                  grouped={state.playedSetsGrouped}
+                  loading={state.playedSetsLoading}
+                  error={state.playedSetsError}
                 />
               </div>
             </div>

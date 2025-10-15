@@ -33,6 +33,8 @@ export function useMesaGame({ gameId, playerId }) {
 }, []);
 
   const [mesaSets, setMesaSets] = useState([]);
+ 
+
   const [showTurnEnded, setShowTurnEnded] = useState(false);
 
   const isMyTurn =
@@ -321,7 +323,8 @@ async function loadDraftCards() {
           playerName: currentPlayerName,
           cards: normalizeCards(selectedCards),
         },
-      ]);
+      ])
+      await refreshPlayedSets();
     } catch (error) {
       console.error("❌ Error al jugar set:", error);
       setError(error?.message || "Error al jugar set.");
@@ -345,6 +348,60 @@ async function loadDraftCards() {
     }
   }
 
+// Sets jugados
+const [playedSets, setPlayedSets] = useState([]);             
+const [playedSetsGrouped, setPlayedSetsGrouped] = useState([]); 
+const [playedSetsLoading, setPlayedSetsLoading] = useState(false);
+const [playedSetsError, setPlayedSetsError] = useState(null);
+
+function groupByPlayer(list) {
+  const rows = (list ?? []).map((s, i) => ({
+    id: s.id ?? s.set_id ?? `set_${i}`,
+    playerName: s.player_name ?? s.playerName ?? s.player ?? `Jugador ${s.player_id ?? "?"}`,
+    createdAt: s.created_at ?? s.timestamp ?? null,
+    cards: Array.isArray(s.cards ?? s.cartas) ? (s.cards ?? s.cartas) : [],
+  }));
+  const byPlayer = new Map();
+  for (const r of rows) {
+    const k = r.playerName || "Jugador";
+    if (!byPlayer.has(k)) byPlayer.set(k, []);
+    byPlayer.get(k).push(r);
+  }
+  // orden alfabético por nombre
+  return [...byPlayer.entries()].sort(([a], [b]) => String(a).localeCompare(String(b), "es"));
+}
+
+async function refreshPlayedSets() {
+  if (!gameId) return;
+  setPlayedSetsLoading(true);
+  setPlayedSetsError(null);
+  try {
+    const res = await fetch(`${API_CONFIG.BASE_URL}/game/${gameId}/sets`, {
+      headers: { "X-Player-Id": playerId ? String(playerId) : "" },
+    });
+    const text = await res.text();
+    const parsed = text ? JSON.parse(text) : [];
+    if (!res.ok) throw new Error(parsed?.detail || `${res.status} ${res.statusText}`);
+
+    // Acepta array directo o { played_sets: [...] }
+    const arr = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.played_sets)
+      ? parsed.played_sets
+      : [];
+
+    setPlayedSets(arr);
+    setPlayedSetsGrouped(groupByPlayer(arr));
+  } catch (e) {
+    setPlayedSets([]);
+    setPlayedSetsGrouped([]);
+    setPlayedSetsError(e?.message || "Error al cargar sets.");
+  } finally {
+    setPlayedSetsLoading(false);
+  }
+}
+
+
   // ===============================
   // 🔁 Inicialización
   // ===============================
@@ -366,6 +423,8 @@ async function loadDraftCards() {
       await refreshDecksCount();
       await loadDraftCards();
       await loadSecrets();
+      await refreshPlayedSets();
+
     })();
 
     return () => clearDeckRemainingLS(gameId);
@@ -402,8 +461,14 @@ async function loadDraftCards() {
       draftError,
       mySecrets,
       showTurnEnded,
+      playedSets,           
+      playedSetsGrouped,     
+      playedSetsLoading,
+      playedSetsError,
     },
-    actions: { onReponer, onDescartar, onJugarSet, onEndTurn,toggleDraftSelect },
+    actions: { onReponer, onDescartar, onJugarSet, onEndTurn,toggleDraftSelect,refreshPlayedSets, },
     helpers: { HAND_TARGET },
   };
 }
+
+
