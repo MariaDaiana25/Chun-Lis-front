@@ -4,8 +4,8 @@ import "../../styles/PlayedSets.css";
 import API_CONFIG from "../../config/api.js";
 
 /**
- * Componente que muestra los sets jugados por jugador.
- * Ruta consumida: GET /game/{game_id}/sets
+ * Muestra los sets jugados por jugador.
+ * Soporta respuesta del backend como array directo o { played_sets: [...] }.
  */
 export default function PlayedSets({ gameId, playerId, autoRefreshMs = 0, className = "" }) {
   const [state, setState] = useState({
@@ -20,12 +20,27 @@ export default function PlayedSets({ gameId, playerId, autoRefreshMs = 0, classN
       const res = await fetch(`${API_CONFIG.BASE_URL}/game/${gameId}/sets`, {
         headers: { "X-Player-Id": playerId ? String(playerId) : "" },
       });
+
       const text = await res.text();
-      const data = text ? JSON.parse(text) : [];
-      if (!res.ok) throw new Error(data?.detail || `${res.status} ${res.statusText}`);
-      setState({ loading: false, error: null, data: Array.isArray(data) ? data : [] });
+      const parsed = text ? JSON.parse(text) : [];
+
+      if (!res.ok) {
+        throw new Error(parsed?.detail || `${res.status} ${res.statusText}`);
+      }
+
+      const arr = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.played_sets)
+        ? parsed.played_sets
+        : [];
+
+      setState({ loading: false, error: null, data: arr });
     } catch (e) {
-      setState({ loading: false, error: e?.message || "Error al cargar sets.", data: [] });
+      setState({
+        loading: false,
+        error: e?.message || "Error al cargar sets.",
+        data: [],
+      });
     }
   }
 
@@ -43,25 +58,34 @@ export default function PlayedSets({ gameId, playerId, autoRefreshMs = 0, classN
   const grouped = (() => {
     const rows = (state.data ?? []).map((s, i) => ({
       id: s.id ?? s.set_id ?? `set_${i}`,
-      playerName: s.player_name ?? s.playerName ?? s.player ?? `Jugador ${s.player_id ?? "?"}`,
-      turn: s.turn ?? s.order ?? null,
+      playerName:
+        s.player_name ??
+        s.playerName ??
+        s.player ??
+        `Jugador ${s.player_id ?? "?"}`,
       createdAt: s.created_at ?? s.timestamp ?? null,
-      cards: s.cards ?? s.cartas ?? [],
+      cards: Array.isArray(s.cards ?? s.cartas) ? (s.cards ?? s.cartas) : [],
     }));
+
     const byPlayer = new Map();
     for (const r of rows) {
       const k = r.playerName || "Jugador";
       if (!byPlayer.has(k)) byPlayer.set(k, []);
       byPlayer.get(k).push(r);
     }
-    return [...byPlayer.entries()].sort(([a], [b]) => String(a).localeCompare(String(b), "es"));
+    return [...byPlayer.entries()].sort(([a], [b]) =>
+      String(a).localeCompare(String(b), "es")
+    );
   })();
 
   return (
     <div className={`played-sets ${className}`}>
-
       {state.loading && <div className="ps-status">Cargando sets jugados…</div>}
-      {!state.loading && state.error && <div className="ps-error">Error: {state.error}</div>}
+
+      {!state.loading && state.error && (
+        <div className="ps-error">Error: {state.error}</div>
+      )}
+
       {!state.loading && !state.error && grouped.length === 0 && (
         <div className="ps-empty">No se han jugado sets…</div>
       )}
@@ -74,17 +98,18 @@ export default function PlayedSets({ gameId, playerId, autoRefreshMs = 0, classN
                 <span className="ps-group-title">👤 {player}</span>
                 <span className="ps-count">{sets.length} set(s)</span>
               </header>
+
               <div className="ps-cards">
                 {sets.map((s) => (
                   <article key={s.id} className="ps-set">
                     <div className="ps-set-meta">
-                      <span className="ps-meta-chip">Turno {s.turn ?? "—"}</span>
                       {s.createdAt && (
                         <time className="ps-time" dateTime={s.createdAt}>
                           {new Date(s.createdAt).toLocaleString()}
                         </time>
                       )}
                     </div>
+
                     <div className="ps-card-row">
                       {(s.cards ?? []).map((c, idx) => {
                         const label =

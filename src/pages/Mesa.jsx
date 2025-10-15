@@ -118,6 +118,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             selectedIds={selected}
             onToggle={toggle}
             secrets={mySecrets}
+            showOwnSecrets={true} 
             onDescartar={handleDescartar}
             onJugarSet={handleJugarSet}
             onReponer={onReponer}
