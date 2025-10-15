@@ -198,15 +198,6 @@ const ItemList = () => {
       </ul>
       
       <div className="list-controls">
-        <button 
-          onClick={loadGames} 
-          className="refresh-btn"
-          title="Actualizar lista de partidas"
-        >
-          🔄 Actualizar
-        </button>
-        
-        {/* Indicador de conexión WebSocket */}
         {connectedGameId && (
           <div className="connection-status">
             🟢 Conectado a partida {connectedGameId.slice(0, 8)}...
