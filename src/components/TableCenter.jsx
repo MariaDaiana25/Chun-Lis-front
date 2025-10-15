@@ -1,6 +1,7 @@
 // src/components/TableCenter.jsx
 import React from "react";
 import Card from "./Card.jsx";
+import { cardImages } from "../assets/cards/cardImages.js";
 
 const DECK_W = 120;
 const DECK_H = 170;
@@ -22,13 +23,11 @@ export default function TableCenter({ remainingDeck, mesaSets = [] }) {
         justifyContent: "center",
       }}
     >
-
       {/* Carta del MAZO con badge */}
       <div style={{ position: "relative" }}>
-        <Card label="MAZO" w={DECK_W} h={DECK_H} />
+        <Card label="card_back" w={DECK_W} h={DECK_H} />
         <DeckBadge value={remainingDeck} ended={ended} />
       </div>
-
 
       {/* Zona del mazo y descarte */}
       <div
@@ -63,31 +62,31 @@ export default function TableCenter({ remainingDeck, mesaSets = [] }) {
       >
         {mesaSets.length > 0 ? (
           mesaSets.map((set, i) => (
-          <div
-            key={`set-${i}-${set.playerId}`}
-            style={{
-              background: "rgba(255,255,255,0.1)",
-              borderRadius: "8px",
-              padding: "6px",
-              marginBottom: "8px",
-            }}
-          >
-            <div style={{ fontWeight: "bold", marginBottom: "4px" }}>
-              {set.playerName || `Jugador ${set.playerId}`}
+            <div
+              key={`set-${i}-${set.playerId}`}
+              style={{
+                background: "rgba(255,255,255,0.1)",
+                borderRadius: "8px",
+                padding: "6px",
+                marginBottom: "8px",
+              }}
+            >
+              <div style={{ fontWeight: "bold", marginBottom: "4px" }}>
+                {set.playerName || `Jugador ${set.playerId}`}
+              </div>
+              <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
+                {set.cards.map((c) => (
+                  <Card
+                    key={c.id}
+                    label={c.t || c.label || "?"}
+                    w={70}
+                    h={100}
+                  />
+                ))}
+              </div>
             </div>
-            <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-              {set.cards.map((c) => (
-                <Card
-                  key={c.id}
-                  label={c.t || c.label || "?"}
-                  w={70}
-                  h={100}
-                />
-              ))}
-            </div>
-          </div>
           ))
-          ) : (
+        ) : (
           <div style={{ opacity: 0.5, fontStyle: "italic" }}>
             No hay sets jugados
           </div>

@@ -1,4 +1,5 @@
 import React from "react";
+import { cardImages } from "../assets/cards/cardImages";
 
 export default function Card({
   label,
@@ -9,6 +10,7 @@ export default function Card({
   onClick,
   innerRot = 0,
 }) {
+  const imgSrc = cardImages[label];
   return (
     <div
       className={`mesa-card ${cls} ${active ? "active" : ""}`}
@@ -16,8 +18,11 @@ export default function Card({
       onClick={onClick}
       role={onClick ? "button" : undefined}
     >
-      <div className="card-inner" style={{ transform: `rotate(${innerRot}deg)` }}>
-        {label}
+      <div
+        className="card-inner"
+        style={{ transform: `rotate(${innerRot}deg)` }}
+      >
+        {imgSrc ? <img src={imgSrc} alt={label} width={w} height={h} /> : label}
       </div>
     </div>
   );
