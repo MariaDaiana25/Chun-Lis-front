@@ -61,7 +61,7 @@ export default function PlayedSets({
 }
 
 PlayedSets.propTypes = {
-  grouped: PropTypes.array,          // [[playerName, sets[]], ...] ya armado por el hook
+  grouped: PropTypes.array, 
   loading: PropTypes.bool,
   error: PropTypes.string,
   className: PropTypes.string,
