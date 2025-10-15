@@ -5,7 +5,8 @@ import TableCenter from "../components/TableCenter.jsx";
 describe("TableCenter", () => {
   it("muestra cartas MAZO y DESCARTE", () => {
     render(<TableCenter remainingDeck={10} />);
-    expect(screen.getByText("MAZO")).toBeInTheDocument();
+    // Busca la imagen del mazo por su atributo alt
+    expect(screen.getByAltText("card_back")).toBeInTheDocument();
     expect(screen.getByText("DESCARTE")).toBeInTheDocument();
   });
 
@@ -14,9 +15,9 @@ describe("TableCenter", () => {
     expect(screen.getByText(/Quedan: 7/i)).toBeInTheDocument();
   });
 
-  it("muestra '—' cuando remainingDeck es desconocido", () => {
+  it("muestra '-' cuando remainingDeck es desconocido", () => {
     render(<TableCenter remainingDeck={null} />);
-    expect(screen.getByText(/Quedan: —/i)).toBeInTheDocument();
+    expect(screen.getByText(/Quedan: -/i)).toBeInTheDocument();
   });
 
   it("muestra 'Partida terminada' cuando remainingDeck <= 0", () => {

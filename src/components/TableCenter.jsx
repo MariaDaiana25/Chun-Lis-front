@@ -101,7 +101,7 @@ function DeckBadge({ value, ended }) {
     ? "Partida terminada"
     : Number.isFinite(value)
     ? `Quedan: ${value}`
-    : "Quedan: —";
+    : "Quedan: -";
 
   return (
     <div
