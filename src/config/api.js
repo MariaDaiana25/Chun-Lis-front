@@ -12,6 +12,7 @@ const API_CONFIG = {
       END_TURN: "/game/end-turn",
       SETS: (gameId) => `/game/${gameId}/sets`,
       PLAY_SET: (game_id) => `/game/${game_id}/play/set`,
+      ADD_TO_SET: (game_id) => `/game/${game_id}/play/ariadne`,
     },
     HAND: {
       GET: "/game/{game_id}/players/{player_id}/cards",

@@ -347,6 +347,23 @@ async function loadDraftCards() {
       setLoading(false);
     }
   }
+  async function onAddCardSet ({ setId, cardId}) {
+    console.log("sets", mesaSets);
+  try {
+    console.log("setId", setId.replace(/\D/g, ""));
+    const res = await gameService.AddCartToSet({ 
+      game_id: gameId,
+      player_id: playerId,
+      card_ids: [cardId],
+      target_set_index: setId.replace(/\D/g, ""),
+    });
+    console.log("sets", mesaSets);
+    console.log("set con la carta agregada", setId)
+  } catch (err) {
+    console.error("Error al agregar carta al set :", err);
+    alert(`Error: ${err.message || "No se pudo agregar la carta."}`);
+  }
+};
 
 // Sets jugados
 const [playedSets, setPlayedSets] = useState([]);             
@@ -479,7 +496,7 @@ async function refreshPlayedSets() {
       playedSetsLoading,
       playedSetsError,
     },
-    actions: { onReponer, onDescartar, onJugarSet, onEndTurn,toggleDraftSelect,refreshPlayedSets, },
+    actions: { onReponer, onDescartar, onJugarSet, onEndTurn,toggleDraftSelect,refreshPlayedSets, onAddCardSet},
     helpers: { HAND_TARGET },
   };
 }
