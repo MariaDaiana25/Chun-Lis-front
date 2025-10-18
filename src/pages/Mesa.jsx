@@ -62,7 +62,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     showTurnEnded,
   } = state;
 
-  const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
+  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet } = actions;
   const { HAND_TARGET } = helpers;
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
@@ -91,6 +91,26 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       .filter((c) => c?.fromServer)
       .map((c) => String(c.serverId));
     onJugarSet(serverIds);
+  };
+
+  const handleConfirmAddCard = async (targetSet, card) => {
+    try {
+      console.log("Agregando carta", card, "al set", targetSet.id);
+      await onAddCardSet({
+        setId: targetSet.id,
+        cardId: card.t,
+      });
+      setSetToAddCard(null);
+    } catch (err) {
+      console.error("Error al agregar carta:", err);
+      alert("No se pudo agregar la carta al set.");
+    }
+  };
+
+  const [setToAddCard, setSetToAddCard] = useState(null);
+  
+  const handleAddCardClick = (targetSet) => {
+    setSetToAddCard(targetSet);
   };
 
   const goToGameList = () => navigate("/listarpartida");
@@ -239,10 +259,75 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   grouped={state.playedSetsGrouped}
                   loading={state.playedSetsLoading}
                   error={state.playedSetsError}
+                  onAddCard={handleAddCardClick}
                 />
               </div>
+
+              {setToAddCard && (
+                  <div
+                    onClick={() => setSetToAddCard(null)}
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      background: "rgba(0,0,0,0.6)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      zIndex: 200,
+                    }}
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        background: "#1b1b1b",
+                        padding: "20px",
+                        borderRadius: "10px",
+                        width: "600px",
+                        maxHeight: "80vh",
+                        overflowY: "auto",
+                        color: "white",
+                      }}
+                    >
+                      <h3>Seleccioná una carta para agregar al set</h3>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                        {myHand.map((card) => (
+                          <button
+                            key={card.id}
+                            onClick={() => handleConfirmAddCard(setToAddCard, card)}
+                            style={{
+                              background: "#333",
+                              color: "#fff",
+                              padding: "10px 14px",
+                              border: "1px solid #555",
+                              borderRadius: "6px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {card.t}
+                          </button>
+                        ))}
+                      </div>
+                      
+                      <button
+                        onClick={() => setSetToAddCard(null)}
+                        style={{
+                          marginTop: "15px",
+                          background: "#444",
+                          color: "#fff",
+                          padding: "6px 10px",
+                          border: "none",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
             </div>
           )}
+
         </div>
       </div>
     </div>

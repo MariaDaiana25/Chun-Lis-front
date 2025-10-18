@@ -6,6 +6,7 @@ export default function PlayedSets({
   loading,
   error,
   className = "",
+  onAddCard,
 }) {
   return (
     <div className={`played-sets ${className}`}>
@@ -48,6 +49,13 @@ export default function PlayedSets({
                           </div>
                         );
                       })}
+
+                      <button
+                        className="ps-add-btn"
+                        onClick={() => onAddCard(s)}
+                      >
+                        Agregar carta
+                      </button>
                     </div>
                   </article>
                 ))}
@@ -65,4 +73,5 @@ PlayedSets.propTypes = {
   loading: PropTypes.bool,
   error: PropTypes.string,
   className: PropTypes.string,
+  onAddCard: PropTypes.func.isRequired,
 };
