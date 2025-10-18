@@ -355,10 +355,13 @@ async function loadDraftCards() {
       game_id: gameId,
       player_id: playerId,
       card_ids: [cardId],
-      target_set_index: setId.replace(/\D/g, ""),
+      target_set_index: Number(setId.split("_")[1]),
     });
-    console.log("sets", mesaSets);
-    console.log("set con la carta agregada", setId)
+    await loadCards();
+    await refreshTurnInfo();
+    await refreshDecksCount();
+    await refreshPlayedSets();
+    console.log("sets jugados", playedSets);
   } catch (err) {
     console.error("Error al agregar carta al set :", err);
     alert(`Error: ${err.message || "No se pudo agregar la carta."}`);
