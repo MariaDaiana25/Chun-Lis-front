@@ -10,7 +10,7 @@ export default function TableCenter({
   onOpenSets,
   gameId,
   playerId,
-  discardAmount = 5, // default n
+  discardAmount = 3, // default n
   discardVersion = 0,
 }) {
   const [showDiscard, setShowDiscard] = useState(false);
@@ -203,8 +203,8 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
         position: "fixed",
         top: 0,
         left: 0,
-        width: "50vw",
-        height: "50vh",
+        width: "400px",
+        height: "300px",
         background: "rgba(0,0,0,0.4)",
         zIndex: 1000,
         display: "flex",
