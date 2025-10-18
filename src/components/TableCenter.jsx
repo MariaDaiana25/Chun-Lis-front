@@ -1,12 +1,41 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import Card from "./Card.jsx";
-import { cardImages } from "../assets/cards/cardImages.js";
 
 const DECK_W = 120;
 const DECK_H = 170;
 
-export default function TableCenter({ remainingDeck, mesaSets = [], onOpenSets }) {
+export default function TableCenter({
+  remainingDeck,
+  mesaSets = [],
+  onOpenSets,
+  gameId,
+  playerId,
+  discardAmount = 3, // default n
+  discardVersion = 0,
+}) {
+  const [showDiscard, setShowDiscard] = useState(false);
+  const [lastDiscardedId, setLastDiscardedId] = useState(null);
   const ended = Number.isFinite(remainingDeck) && remainingDeck <= 0;
+
+  // Fetch last discarded card ID
+  useEffect(() => {
+    const baseUrl =
+      import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+    const url = `${baseUrl}/game/${gameId}/discard?player_id=${playerId}&n_last=1`;
+    fetch(url)
+      .then((r) => r.json())
+      .then((data) => {
+        if (
+          Array.isArray(data.last_discarded_cards_id) &&
+          data.last_discarded_cards_id.length > 0
+        ) {
+          setLastDiscardedId(data.last_discarded_cards_id[0]);
+        } else {
+          setLastDiscardedId(null);
+        }
+      })
+      .catch(() => setLastDiscardedId(null));
+  }, [gameId, playerId, discardVersion]);
 
   return (
     <div
@@ -28,19 +57,19 @@ export default function TableCenter({ remainingDeck, mesaSets = [], onOpenSets }
         <DeckBadge value={remainingDeck} ended={ended} />
       </div>
 
-      {/* Zona del mazo y descarte */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "auto auto",
-          gap: "24px",
-          alignItems: "center",
-        }}
-      ></div>
-
-      {/* Carta de DESCARTE (sin contador) */}
+      {/* Carta de DESCARTE (clickeable, muestra última carta) */}
       <div>
-        <Card label="DESCARTE" w={DECK_W} h={DECK_H} />
+        <div style={{ cursor: "pointer" }} onClick={() => setShowDiscard(true)}>
+          <Card label={lastDiscardedId || "DESCARTE"} w={DECK_W} h={DECK_H} />
+        </div>
+        {showDiscard && (
+          <DiscardModal
+            gameId={gameId}
+            playerId={playerId}
+            n={discardAmount}
+            onClose={() => setShowDiscard(false)}
+          />
+        )}
       </div>
 
       {/* Recuadro de sets jugados */}
@@ -58,6 +87,7 @@ export default function TableCenter({ remainingDeck, mesaSets = [], onOpenSets }
           borderRadius: "12px",
           padding: "8px",
           cursor: "pointer",
+          gridColumn: "span 2", // ocupa dos columnas para quedar debajo
         }}
         title="Ver sets jugados"
         onClick={() => onOpenSets && onOpenSets()}
@@ -123,6 +153,114 @@ function DeckBadge({ value, ended }) {
       aria-live="polite"
     >
       {text}
+    </div>
+  );
+}
+
+function DiscardModal({ gameId, playerId, n, onClose }) {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [cards, setCards] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    const baseUrl =
+      import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+    const url = `${baseUrl}/game/${gameId}/discard?player_id=${playerId}&n_last=${n}`;
+    fetch(url)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!active) return;
+        if (data?.detail) {
+          setError("No se puede cargar el descarte.");
+          setCards([]);
+        } else if (Array.isArray(data.last_discarded_cards_id)) {
+          // El backend devuelve solo los IDs de las cartas descartadas
+          setCards(data.last_discarded_cards_id.map((id) => ({ id })));
+        } else {
+          setCards([]);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setError("No se puede cargar el descarte.");
+          setCards([]);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [gameId]);
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        top: 0,
+        left: 0,
+        width: "400px",
+        height: "300px",
+        background: "rgba(0,0,0,0.4)",
+        zIndex: 1000,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: 16,
+      }}
+    >
+      <div
+        style={{
+          background: "#fff",
+          borderRadius: 16,
+          boxShadow: "0 2px 12px #0002",
+          padding: 24,
+          minWidth: 320,
+          maxWidth: 400,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+          }}
+        >
+          <span style={{ fontWeight: 700, fontSize: 18 }}>
+            Cartas descartadas
+          </span>
+          <button
+            onClick={onClose}
+            style={{
+              fontSize: 22,
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+            }}
+          >
+            ✕
+          </button>
+        </div>
+        <div style={{ marginTop: 16 }}>
+          {loading ? (
+            <div style={{ opacity: 0.7 }}>Cargando...</div>
+          ) : error ? (
+            <div style={{ color: "#c00", fontWeight: 600 }}>{error}</div>
+          ) : cards.length === 0 ? (
+            <div style={{ opacity: 0.7 }}>No hay cartas descartadas aún.</div>
+          ) : (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+              {cards.map((c, i) => (
+                <Card key={c.id || i} label={c.id} w={70} h={100} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
