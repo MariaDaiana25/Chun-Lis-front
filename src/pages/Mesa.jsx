@@ -216,7 +216,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   </button>
                 </div>
 
-                {setToAddCard && (
+                <PlayedSets
+                  grouped={state.playedSetsGrouped}
+                  loading={state.playedSetsLoading}
+                  error={state.playedSetsError}
+                  onAddCard={handleAddCardClick}
+                />
+              </div>
+
+              {setToAddCard && (
                   <div
                     onClick={() => setSetToAddCard(null)}
                     style={{
@@ -278,13 +286,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                     </div>
                   </div>
                 )}
-                <PlayedSets
-                  grouped={state.playedSetsGrouped}
-                  loading={state.playedSetsLoading}
-                  error={state.playedSetsError}
-                  onAddCard={handleAddCardClick}
-                />
-              </div>
             </div>
           )}
 
