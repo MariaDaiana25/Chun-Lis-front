@@ -153,6 +153,13 @@ export const gameService = {
   });
   },
 
+  async stealSet({ game_id, player_id, target_player_id, set_index }) {
+    return makeRequest(`/game/${game_id}/sets/steal`, {
+      method: "POST",
+      body: { player_id, target_player_id, set_index },
+    });
+  },
+
     async getSets({ gameId, playerId }) {
     const res = await fetch(`${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.GAME.SETS(gameId)}`, {
       headers: { "X-Player-Id": playerId != null ? String(playerId) : "" },

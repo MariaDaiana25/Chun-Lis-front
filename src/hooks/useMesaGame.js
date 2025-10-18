@@ -216,36 +216,33 @@ async function loadSecrets() {
     }
   }
 
+  async function loadDraftCards() {
+    if (!gameId || !Number.isFinite(playerId) || finished) return;
+    setDraftLoading(true);
+    setDraftError(null);
 
+    try {
+      const url = `/game/get-deck-top?game_id=${encodeURIComponent(gameId)}&player_id=${playerId}`;
+      console.log("[loadDraftCards] GET", url);
+      const data = await api(url, { method: "GET", playerId });
+      console.log("[draft API] data crudo:", data);
 
-  
-async function loadDraftCards() {
-  if (!gameId || !Number.isFinite(playerId) || finished) return;
-  setDraftLoading(true);
-  setDraftError(null);
-
-  try {
-    const url = `/game/get-deck-top?game_id=${encodeURIComponent(gameId)}&player_id=${playerId}`;
-    console.log("[loadDraftCards] GET", url);
-    const data = await api(url, { method: "GET", playerId });
-    console.log("[draft API] data crudo:", data);
-
-    // data.top_cards debería venir con las 3 cartas del tope
-    if (Array.isArray(data?.top_cards) && data.top_cards.length > 0) {
-      const normalizedDraftCards = normalizeCards(data?.top_cards || []);
-      setDraftCards(normalizedDraftCards);
-    } else {
-      setDraftError("No se recibieron cartas del draft (top_cards vacío).");
+      // data.top_cards debería venir con las 3 cartas del tope
+      if (Array.isArray(data?.top_cards) && data.top_cards.length > 0) {
+        const normalizedDraftCards = normalizeCards(data?.top_cards || []);
+        setDraftCards(normalizedDraftCards);
+      } else {
+        setDraftError("No se recibieron cartas del draft (top_cards vacío).");
+        setDraftCards([]);
+      }
+    } catch (e) {
+      console.error("Error cargando cartas del draft:", e);
+      setDraftError("No se pudieron cargar las cartas del draft.");
       setDraftCards([]);
+    } finally {
+      setDraftLoading(false);
     }
-  } catch (e) {
-    console.error("Error cargando cartas del draft:", e);
-    setDraftError("No se pudieron cargar las cartas del draft.");
-    setDraftCards([]);
-  } finally {
-    setDraftLoading(false);
   }
-}
 
   async function finishGameSafe() {
     try {
@@ -331,6 +328,178 @@ async function loadDraftCards() {
     }
   }
 
+  // ===============================
+  // 🎯 NUEVA FUNCIÓN: Robar Set
+  // ===============================
+  async function onStealSet(targetPlayerId, setIndex) {
+    if (finished) return setError("Partida finalizada.");
+    if (!isMyTurn) return setError("No es tu turno para robar sets.");
+
+    setLoading(true);
+    setError("");
+    try {
+      const response = await gameService.stealSet({
+        game_id: gameId,
+        player_id: playerId,
+        target_player_id: targetPlayerId,
+        set_index: setIndex
+      });
+
+      console.log("✅ Set robado correctamente:", response);
+      
+      // Mostrar modal para preguntar si quiere jugar el set inmediatamente
+      const playImmediately = await showPlaySetModal();
+      
+      if (playImmediately) {
+        // Si decide jugarlo inmediatamente, actualizar la mesa
+        console.log("🎯 Jugador decidió jugar el set inmediatamente");
+        // El set ya está transferido en el backend, solo actualizamos el estado
+        if (response.played_sets) {
+          setPlayedSets(response.played_sets);
+          setPlayedSetsGrouped(groupByPlayer(response.played_sets));
+        }
+      } else {
+        // Si no quiere jugarlo, solo actualizar la lista de sets
+        console.log("📦 Jugador decidió agregar el set a su lista");
+        if (response.played_sets) {
+          setPlayedSets(response.played_sets);
+          setPlayedSetsGrouped(groupByPlayer(response.played_sets));
+        }
+      }
+      
+      if (response.player_hand) {
+        setMyHand(normalizeCards(response.player_hand).slice(0, HAND_TARGET));
+      }
+
+      await refreshTurnInfo();
+      await refreshDecksCount();
+      
+      return response;
+    } catch (error) {
+      console.error("❌ Error al robar set:", error);
+      setError(error?.message || "Error al robar set.");
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ===============================
+  // 🎭 FUNCIÓN HELPER: Modal de decisión
+  // ===============================
+  function showPlaySetModal() {
+    return new Promise((resolve) => {
+      // Crear elementos del modal
+      const overlay = document.createElement('div');
+      overlay.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0,0,0,0.8);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+      `;
+
+      const modal = document.createElement('div');
+      modal.style.cssText = `
+        background: #2b0a0a;
+        color: white;
+        padding: 30px;
+        border-radius: 12px;
+        border: 2px solid #8b0000;
+        max-width: 500px;
+        text-align: center;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      `;
+
+      const title = document.createElement('h3');
+      title.textContent = 'Set Robado Exitosamente';
+      title.style.cssText = `
+        margin: 0 0 16px 0;
+        color: #f0eade;
+        font-size: 1.5rem;
+      `;
+
+      const message = document.createElement('p');
+      message.textContent = '¿Quieres jugar este set inmediatamente o agregarlo a tu lista de sets?';
+      message.style.cssText = `
+        margin: 0 0 24px 0;
+        line-height: 1.5;
+        font-size: 1.1rem;
+      `;
+
+      const buttonContainer = document.createElement('div');
+      buttonContainer.style.cssText = `
+        display: flex;
+        gap: 16px;
+        justify-content: center;
+      `;
+
+      const playButton = document.createElement('button');
+      playButton.textContent = 'Jugar Inmediatamente';
+      playButton.style.cssText = `
+        padding: 12px 24px;
+        background: #28a745;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 1rem;
+        transition: all 0.2s ease;
+      `;
+      playButton.onmouseover = () => playButton.style.background = '#218838';
+      playButton.onmouseout = () => playButton.style.background = '#28a745';
+      playButton.onclick = () => {
+        document.body.removeChild(overlay);
+        resolve(true);
+      };
+
+      const addButton = document.createElement('button');
+      addButton.textContent = 'Agregar a Mi Lista';
+      addButton.style.cssText = `
+        padding: 12px 24px;
+        background: #6c757d;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 1rem;
+        transition: all 0.2s ease;
+      `;
+      addButton.onmouseover = () => addButton.style.background = '#5a6268';
+      addButton.onmouseout = () => addButton.style.background = '#6c757d';
+      addButton.onclick = () => {
+        document.body.removeChild(overlay);
+        resolve(false);
+      };
+
+      // Ensamblar el modal
+      buttonContainer.appendChild(playButton);
+      buttonContainer.appendChild(addButton);
+      modal.appendChild(title);
+      modal.appendChild(message);
+      modal.appendChild(buttonContainer);
+      overlay.appendChild(modal);
+      
+      // Agregar al DOM
+      document.body.appendChild(overlay);
+
+      // Cerrar modal al hacer click fuera
+      overlay.onclick = (e) => {
+        if (e.target === overlay) {
+          document.body.removeChild(overlay);
+          resolve(false); // Por defecto, agregar a lista
+        }
+      };
+    });
+  }
+
   async function onEndTurn() {
     if (finished) return setError("Partida finalizada.");
     if (!isMyTurn) return setError("No es tu turno.");
@@ -354,12 +523,22 @@ const [playedSetsGrouped, setPlayedSetsGrouped] = useState([]);
 const [playedSetsLoading, setPlayedSetsLoading] = useState(false);
 const [playedSetsError, setPlayedSetsError] = useState(null);
 
+// ===============================
+// 🎯 FUNCIÓN ACTUALIZADA: groupByPlayer con metadata de robo
+// ===============================
 function groupByPlayer(list) {
   const rows = (list ?? []).map((s, i) => ({
     id: s.id ?? s.set_id ?? `set_${i}`,
     playerName: s.player_name ?? s.playerName ?? s.player ?? `Jugador ${s.player_id ?? "?"}`,
+    player_id: s.player_id,
     createdAt: s.created_at ?? s.timestamp ?? null,
     cards: Array.isArray(s.cards ?? s.cartas) ? (s.cards ?? s.cartas) : [],
+    stolen: s.stolen || false,
+    stolen_from_name: s.stolen_from_name || null,
+    stolen_by_name: s.stolen_by_name || null,
+    stolen_from_me: s.stolen_from_me || false,
+    is_stolen_notification: s.is_stolen_notification || false,
+    stolen_at: s.stolen_at || null
   }));
   const byPlayer = new Map();
   for (const r of rows) {
@@ -479,9 +658,15 @@ async function refreshPlayedSets() {
       playedSetsLoading,
       playedSetsError,
     },
-    actions: { onReponer, onDescartar, onJugarSet, onEndTurn,toggleDraftSelect,refreshPlayedSets, },
+    actions: { 
+      onReponer, 
+      onDescartar, 
+      onJugarSet, 
+      onStealSet,
+      onEndTurn,
+      toggleDraftSelect,
+      refreshPlayedSets,
+    },
     helpers: { HAND_TARGET },
   };
 }
-
-
