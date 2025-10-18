@@ -10,6 +10,7 @@ export default function PlayedSets({
   currentPlayerId = null,
   onStealSet = null,
   playerHand = []
+  onAddCard,
 }) {
   // Verificar si el jugador tiene "Another Victim" en su mano
   const playerHasAnotherVictim = Array.isArray(playerHand) && 
@@ -128,9 +129,29 @@ export default function PlayedSets({
                           playerHasAnotherVictim={playerHasAnotherVictim}
                         />
                       )}
-                    </article>
-                  );
-                })}
+                    </div>
+                    <div className="ps-card-row">
+                      {(s.cards ?? []).map((c, idx) => {
+                        const label =
+                          typeof c === "string"
+                            ? c
+                            : c.t ?? c.name ?? c.label ?? c.codigo ?? `C${idx + 1}`;
+                        return (
+                          <div key={idx} className="ps-card">
+                            <span className="ps-card-text">{label}</span>
+                          </div>
+                        );
+                      })}
+
+                      <button
+                        className="ps-add-btn"
+                        onClick={() => onAddCard(s)}
+                      >
+                        Agregar carta
+                      </button>
+                    </div>
+                  </article>
+                ))}
               </div>
             </section>
           ))}
@@ -148,4 +169,5 @@ PlayedSets.propTypes = {
   currentPlayerId: PropTypes.number,
   onStealSet: PropTypes.func,
   playerHand: PropTypes.array
+  onAddCard: PropTypes.func.isRequired,
 };

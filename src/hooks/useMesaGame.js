@@ -516,7 +516,50 @@ async function loadSecrets() {
       setLoading(false);
     }
   }
+  async function onAddCardSet({ setId, cardId }) {
+    try {``
+      const res = await gameService.AddCartToSet({ 
+        game_id: gameId,
+        player_id: playerId,
+        card_ids: [cardId],
+        target_set_index: Number(setId.split("_")[1]),
+      });
 
+      await loadCards();
+
+      setMesaSets(prev =>
+      prev.map(s =>
+        s.id === setId || s.set_id === setId
+          ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
+          : s
+      )
+    );
+
+    setPlayedSets(prev => 
+      prev.map(s =>
+        s.id === setId || s.set_id === setId
+          ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
+          : s
+      )
+    );
+
+    setPlayedSetsGrouped(prev => groupByPlayer(
+      prev.flatMap(([player, sets]) =>
+        sets.map(s =>
+          s.id === setId || s.set_id === setId
+            ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
+            : s
+        )
+      )
+    ));
+
+      console.log("✅ Sets actualizados:", res);
+      return res;
+    } catch (err) {
+      console.error("Error al agregar carta al set :", err);
+      alert(`Error: ${err.message || "No se pudo agregar la carta."}`);
+    }
+  }
 // Sets jugados
 const [playedSets, setPlayedSets] = useState([]);             
 const [playedSetsGrouped, setPlayedSetsGrouped] = useState([]); 
@@ -571,9 +614,11 @@ async function refreshPlayedSets() {
 
     setPlayedSets(arr);
     setPlayedSetsGrouped(groupByPlayer(arr));
+    setMesaSets(arr);
   } catch (e) {
     setPlayedSets([]);
     setPlayedSetsGrouped([]);
+    setMesaSets([]);
     setPlayedSetsError(e?.message || "Error al cargar sets.");
   } finally {
     setPlayedSetsLoading(false);
@@ -667,6 +712,7 @@ async function refreshPlayedSets() {
       toggleDraftSelect,
       refreshPlayedSets,
     },
+    actions: { onReponer, onDescartar, onJugarSet, onEndTurn,toggleDraftSelect,refreshPlayedSets, onAddCardSet},
     helpers: { HAND_TARGET },
   };
 }

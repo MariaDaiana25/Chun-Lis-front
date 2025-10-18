@@ -25,10 +25,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const gameId =
     String(
-      gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? ""
+      gameIdProp ??
+        gUrl ??
+        partidaId ??
+        localStorage.getItem("partida_id") ??
+        ""
     ) || "";
   const playerId = firstFinite(
-    playerIdProp, pUrl, jugadorId, Number(localStorage.getItem("player_id"))
+    playerIdProp,
+    pUrl,
+    jugadorId,
+    Number(localStorage.getItem("player_id"))
   );
 
   if (!gameId || !Number.isFinite(playerId)) {
@@ -37,12 +44,25 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const { state, actions, helpers } = useMesaGame({ gameId, playerId });
   const {
-    myHand, selected, setSelected, remainingDeck, finished, winner,
-    currentPlayerName, isMyTurn, loading, error, mesaSets,
-    draftCards, draftLoading, draftError, mySecrets, showTurnEnded,
+    myHand,
+    selected,
+    setSelected,
+    remainingDeck,
+    finished,
+    winner,
+    currentPlayerName,
+    isMyTurn,
+    loading,
+    error,
+    mesaSets,
+    draftCards,
+    draftLoading,
+    draftError,
+    mySecrets,
+    showTurnEnded,
   } = state;
 
-  const { onReponer, onDescartar, onJugarSet, onEndTurn } = actions;
+  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet } = actions;
   const { HAND_TARGET } = helpers;
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
@@ -65,14 +85,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const disableDiscard = finished;
   const disableEndTurn = !isMyTurn || finished;
 
-  const handleDescartar = () => {
-    const serverIds = selected
-      .map((uid) => myHand.find((c) => c.id === uid))
-      .filter((c) => c?.fromServer)
-      .map((c) => String(c.serverId));
-    onDescartar(serverIds);
-  };
-
   const handleJugarSet = () => {
     const serverIds = selected
       .map((uid) => myHand.find((c) => c.id === uid))
@@ -81,20 +93,60 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onJugarSet(serverIds);
   };
 
+  const handleConfirmAddCard = async (targetSet, card) => {
+    try {
+      console.log("Agregando carta", card, "al set", targetSet.id);
+      await onAddCardSet({
+        setId: targetSet.id,
+        cardId: card.t,
+      });
+      setSetToAddCard(null);
+    } catch (err) {
+      console.error("Error al agregar carta:", err);
+      alert("No se pudo agregar la carta al set.");
+    }
+  };
+
+  const [setToAddCard, setSetToAddCard] = useState(null);
+  
+  const handleAddCardClick = (targetSet) => {
+    setSetToAddCard(targetSet);
+  };
+
   const goToGameList = () => navigate("/listarpartida");
   const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
+
+  const [discardVersion, setDiscardVersion] = useState(0);
+
+  // Wrap original onDescartar to increment discardVersion after success
+  const handleDescartar = async () => {
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    const result = await onDescartar(serverIds);
+    // If discard was successful, increment discardVersion
+    if (result !== false) setDiscardVersion((v) => v + 1);
+  };
 
   return (
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
-          <DraftView draftCards={draftCards} loading={draftLoading} error={draftError} />
+          <DraftView
+            draftCards={draftCards}
+            loading={draftLoading}
+            error={draftError}
+          />
 
           {/* Llamada: TableCenter abre la ventana */}
           <TableCenter
             remainingDeck={remainingDeck}
             mesaSets={mesaSets}
             onOpenSets={() => setShowSets(true)}
+            gameId={gameId}
+            playerId={playerId}
+            discardVersion={discardVersion}
           />
 
           {/* Rivales */}
@@ -118,7 +170,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             selectedIds={selected}
             onToggle={toggle}
             secrets={mySecrets}
-            showOwnSecrets={true} 
+            showOwnSecrets={true}
             onDescartar={handleDescartar}
             onJugarSet={handleJugarSet}
             onReponer={onReponer}
@@ -134,7 +186,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             disableEndTurn={disableEndTurn}
           />
 
-          <TurnBadge currentPlayerName={currentPlayerName} isMyTurn={isMyTurn} />
+          <TurnBadge
+            currentPlayerName={currentPlayerName}
+            isMyTurn={isMyTurn}
+          />
 
           {showTurnEnded && (
             <div className="turn-ended-overlay">
@@ -144,10 +199,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          <EndOverlay visible={finished} winner={winner} onBackToLobby={goToGameList} />
+          <EndOverlay
+            visible={finished}
+            winner={winner}
+            onBackToLobby={goToGameList}
+          />
           {showSets && (
             <div
-              onClick={() => setShowSets(false)} 
+              onClick={() => setShowSets(false)}
               style={{
                 position: "absolute",
                 inset: 0,
@@ -159,7 +218,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               }}
             >
               <div
-                onClick={(e) => e.stopPropagation()} 
+                onClick={(e) => e.stopPropagation()}
                 style={{
                   background: "#1b1b1b",
                   color: "#fff",
@@ -200,10 +259,75 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   grouped={state.playedSetsGrouped}
                   loading={state.playedSetsLoading}
                   error={state.playedSetsError}
+                  onAddCard={handleAddCardClick}
                 />
               </div>
+
+              {setToAddCard && (
+                  <div
+                    onClick={() => setSetToAddCard(null)}
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      background: "rgba(0,0,0,0.6)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      zIndex: 200,
+                    }}
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        background: "#1b1b1b",
+                        padding: "20px",
+                        borderRadius: "10px",
+                        width: "600px",
+                        maxHeight: "80vh",
+                        overflowY: "auto",
+                        color: "white",
+                      }}
+                    >
+                      <h3>Seleccioná una carta para agregar al set</h3>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                        {myHand.map((card) => (
+                          <button
+                            key={card.id}
+                            onClick={() => handleConfirmAddCard(setToAddCard, card)}
+                            style={{
+                              background: "#333",
+                              color: "#fff",
+                              padding: "10px 14px",
+                              border: "1px solid #555",
+                              borderRadius: "6px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {card.t}
+                          </button>
+                        ))}
+                      </div>
+                      
+                      <button
+                        onClick={() => setSetToAddCard(null)}
+                        style={{
+                          marginTop: "15px",
+                          background: "#444",
+                          color: "#fff",
+                          padding: "6px 10px",
+                          border: "none",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
             </div>
           )}
+
         </div>
       </div>
     </div>
