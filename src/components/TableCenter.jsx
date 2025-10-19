@@ -17,6 +17,15 @@ export default function TableCenter({
   const [lastDiscardedId, setLastDiscardedId] = useState(null);
   const ended = Number.isFinite(remainingDeck) && remainingDeck <= 0;
 
+  const normalizedMesaSets = mesaSets.map((set) => ({
+    ...set,
+    playerName: set.player_name || set.playerName || `Jugador ${set.playerId}`,
+    cards: (set.cards || []).map((c) => ({
+      id: c.id,
+      label: c.label || c.name || c.t || c.id || "?",
+    })),
+  }));
+
   // Fetch last discarded card ID
   useEffect(() => {
     const baseUrl =
@@ -92,8 +101,8 @@ export default function TableCenter({
         title="Ver sets jugados"
         onClick={() => onOpenSets && onOpenSets()}
       >
-        {mesaSets.length > 0 ? (
-          mesaSets.map((set, i) => (
+        {normalizedMesaSets.length > 0 ? (
+          normalizedMesaSets.map((set, i) => (
             <div
               key={`set-${i}-${set.playerId}`}
               style={{

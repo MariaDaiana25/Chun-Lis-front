@@ -331,24 +331,8 @@ async function loadDraftCards() {
     }
   }
 
-  async function onEndTurn() {
-    if (finished) return setError("Partida finalizada.");
-    if (!isMyTurn) return setError("No es tu turno.");
-    setLoading(true);
-    setError("");
-    try {
-      await gameService.endTurn({ gameId, playerId });
-      setShowTurnEnded(true);
-      setTimeout(() => setShowTurnEnded(false), 2500);
-      await refreshTurnInfo();
-    } catch (e) {
-      setError(e?.message || String(e));
-    } finally {
-      setLoading(false);
-    }
-  }
   async function onAddCardSet({ setId, cardId }) {
-    try {``
+    try {
       const res = await gameService.AddCartToSet({ 
         game_id: gameId,
         player_id: playerId,
@@ -391,6 +375,25 @@ async function loadDraftCards() {
       alert(`Error: ${err.message || "No se pudo agregar la carta."}`);
     }
   }
+
+
+  async function onEndTurn() {
+    if (finished) return setError("Partida finalizada.");
+    if (!isMyTurn) return setError("No es tu turno.");
+    setLoading(true);
+    setError("");
+    try {
+      await gameService.endTurn({ gameId, playerId });
+      setShowTurnEnded(true);
+      setTimeout(() => setShowTurnEnded(false), 2500);
+      await refreshTurnInfo();
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
 // Sets jugados
 const [playedSets, setPlayedSets] = useState([]);             
 const [playedSetsGrouped, setPlayedSetsGrouped] = useState([]); 
