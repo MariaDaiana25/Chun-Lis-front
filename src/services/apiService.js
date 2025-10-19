@@ -151,7 +151,44 @@ export const gameService = {
     method: "POST",
     body: { player_id, card_ids, target_set_index },
   });
-},
+  },
+
+    async getSets({ gameId, playerId }) {
+    const res = await fetch(`${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.GAME.SETS(gameId)}`, {
+      headers: { "X-Player-Id": playerId != null ? String(playerId) : "" },
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : [];
+    if (!res.ok) {
+      throw new Error(data?.detail || `${res.status} ${res.statusText}`);
+    }
+    return data; // arreglo de sets
+  },
+
+  async AddCartToSet ({ game_id, player_id, card_ids, target_set_index }) {
+    const isAriadne = Array.isArray(card_ids) && card_ids.length === 1 && card_ids[0] === "Ariadne Oliver";
+    console.log("soy Ariadne", isAriadne);
+    if (!isAriadne) {
+      return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
+        method: "POST",
+        body: {
+          player_id,
+          card_ids,
+          target_set_index,
+        },
+      });
+    }
+    else {
+      return makeRequest(API_CONFIG.ENDPOINTS.GAME.ADD_TO_SET(game_id), {
+        method: "POST",
+        body: {
+          player_id,
+          card_ids,
+          target_set_index,
+        },
+      });
+    }
+  },
 };
 
 /* ================= HANDS ================= */

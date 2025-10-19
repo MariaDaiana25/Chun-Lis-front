@@ -9,6 +9,7 @@ export default function PlayerHand({
   selectedIds = [],
   onToggle = () => {},
   secrets = ["S1", "S2", "S3"],
+  showOwnSecrets = false, // <-- nuevo prop para mostrar secretos reales
 
   onDescartar = () => {},
   onReponer = () => {},
@@ -21,11 +22,18 @@ export default function PlayerHand({
   disablePass = false,
   disableDiscard = false,
   disableEndTurn = false,
-  disanleJugarSet = false,
+  disableJugarSet = false, // corregido el typo
   loading = false,
   errorText = "",
   isMyTurn = true,
 }) {
+  // Función auxiliar para elegir imagen del secreto
+  const pickSecretImg = (secret) => {
+    if (secret === "You're the Murderer!!") return secretMurderer;
+    if (secret === "You're the Accomplice!") return secretAccomplice;
+    return secretBack;
+  };
+
   return (
     <div className="hud-bottom hud-tight">
       <div style={{ minHeight: 18, color: "#f0eade" }}>
@@ -41,34 +49,27 @@ export default function PlayerHand({
             h={120}
             active={selectedIds.includes(c.id)}
             onClick={() => onToggle(c.id)}
-            type={c.type} // ← nuevo prop
-            characterData={c.characterData} // ← nuevo prop
+            type={c.type}
+            characterData={c.characterData}
           />
         ))}
       </div>
 
       <div className="secrets">
-        {secrets.map((secret, i) => {
-          let imgSrc = secretBack;
-          if (secret === "You're the Murderer!!") imgSrc = secretMurderer;
-          else if (secret === "You're the Accomplice!")
-            imgSrc = secretAccomplice;
-          // Si el jugador actual es el dueño, muestra el frente real, si no, siempre el back
-          return (
-            <img
-              key={i}
-              src={isMyTurn ? imgSrc : secretBack}
-              alt={`Secreto ${i + 1}`}
-              width={64}
-              height={94}
-              style={{
-                margin: "0 4px",
-                borderRadius: "8px",
-                boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
-              }}
-            />
-          );
-        })}
+        {secrets.map((secret, i) => (
+          <img
+            key={i}
+            src={showOwnSecrets ? pickSecretImg(secret) : secretBack}
+            alt={`Secreto ${i + 1}`}
+            width={64}
+            height={94}
+            style={{
+              margin: "0 4px",
+              borderRadius: "8px",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+            }}
+          />
+        ))}
       </div>
 
       <div className="controls" style={{ gap: 8 }}>
@@ -90,10 +91,8 @@ export default function PlayerHand({
 
         <button
           onClick={onDescartar}
-          disabled={disableDiscard || selectedIds.length === 0 || !isMyTurn}
-          title={
-            !isMyTurn ? "No es tu turno" : "Descartar cartas seleccionadas"
-          }
+          disabled={disableDiscard || selectedIds.length === 0}
+          title="Descartar cartas seleccionadas"
         >
           Descartar {selectedIds.length ? `(${selectedIds.length})` : ""}
         </button>
@@ -108,7 +107,7 @@ export default function PlayerHand({
 
         <button
           onClick={onJugarSet}
-          disabled={disanleJugarSet || !isMyTurn || selectedIds.length == 0}
+          disabled={disableJugarSet || selectedIds.length === 0}
           title="Jugar un set de cartas de detective"
         >
           Jugar Set
