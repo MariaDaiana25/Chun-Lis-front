@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import React from "react";
 import { vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
 import Mesa from "../pages/Mesa.jsx";
 import { useMesaGame } from "../hooks/useMesaGame.js";
 
@@ -43,6 +44,15 @@ describe("Mesa - botón 'Jugar Set'", () => {
     ...overrides,
   });
 
+  // Función helper para renderizar con Router
+  const renderWithRouter = (component) => {
+    return render(
+      <MemoryRouter>
+        {component}
+      </MemoryRouter>
+    );
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -55,7 +65,7 @@ describe("Mesa - botón 'Jugar Set'", () => {
       helpers: { HAND_TARGET: 3 },
     });
 
-    render(<Mesa gameId="1" playerId="2" />);
+    renderWithRouter(<Mesa gameId="1" playerId="2" />);
 
     fireEvent.click(screen.getByRole("button", { name: /jugar set/i }));
 
@@ -72,7 +82,7 @@ describe("Mesa - botón 'Jugar Set'", () => {
       helpers: { HAND_TARGET: 3 },
     });
 
-    render(<Mesa gameId="1" playerId="2" />);
+    renderWithRouter(<Mesa gameId="1" playerId="2" />);
 
     fireEvent.click(screen.getByRole("button", { name: /jugar set/i }));
 
@@ -89,7 +99,7 @@ describe("Mesa - botón 'Jugar Set'", () => {
       helpers: { HAND_TARGET: 3 },
     });
 
-    render(<Mesa gameId="1" playerId="2" />);
+    renderWithRouter(<Mesa gameId="1" playerId="2" />);
 
     const jugarButton = screen.getByRole("button", { name: /jugar set/i });
     expect(jugarButton).toBeDisabled();

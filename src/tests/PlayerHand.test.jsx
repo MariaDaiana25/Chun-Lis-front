@@ -17,18 +17,18 @@ describe("PlayerHand WebSocket secrets integration", () => {
     render(
       <PlayerHand
         secrets={["You're the Murderer!!", "Secret", "Secret"]}
-        isMyTurn={true}
+        showOwnSecrets={true} // 👈 Cambio aquí
       />
     );
     const img = screen.getByAltText("Secreto 1");
     expect(img).toHaveAttribute("src", "murderer.png");
   });
 
-  it("muestra el back si no es el turno del jugador", async () => {
+  it("muestra el back si no se deben mostrar los secretos", async () => {
     render(
       <PlayerHand
         secrets={["You're the Murderer!!", "Secret", "Secret"]}
-        isMyTurn={false}
+        showOwnSecrets={false} // 👈 Cambio aquí
       />
     );
     const img = screen.getByAltText("Secreto 1");
@@ -39,7 +39,7 @@ describe("PlayerHand WebSocket secrets integration", () => {
     render(
       <PlayerHand
         secrets={["You're the Accomplice!", "Secret", "Secret"]}
-        isMyTurn={true}
+        showOwnSecrets={true} // 👈 Cambio aquí
       />
     );
     const img = screen.getByAltText("Secreto 1");
@@ -48,10 +48,13 @@ describe("PlayerHand WebSocket secrets integration", () => {
 
   it("muestra la carta genérica cuando el secreto es 'Secret'", async () => {
     render(
-      <PlayerHand secrets={["Secret", "Secret", "Secret"]} isMyTurn={true} />
+      <PlayerHand 
+        secrets={["Secret", "Secret", "Secret"]} 
+        showOwnSecrets={true} // 👈 Cambio aquí
+      />
     );
     const img = screen.getByAltText("Secreto 1");
-    expect(img).toHaveAttribute("src", "back.png"); // Si tienes una imagen específica para "Secret", mockéala y cámbiala aquí
+    expect(img).toHaveAttribute("src", "back.png");
   });
 });
 
@@ -69,7 +72,7 @@ it("habilita/deshabilita botones según props", () => {
       onEndTurn={() => {}}
       needToFull={0}
       isMyTurn={true}
-      disableDraw={true} // 👈 fuerza Robar disabled
+      disableDraw={true}
       disableDiscard={true}
       disableEndTurn={false}
       loading={false}
