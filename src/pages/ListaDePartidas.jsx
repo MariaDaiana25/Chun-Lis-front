@@ -1,5 +1,5 @@
 import React from "react";
-import PageNavigator from "../components/PageNavigator";
+
 import CrearPartidaButton from "../components/CrearPartidaButton";
 import ItemList from "../components/ItemList";
 import "../styles/lista-partidas.css";
@@ -15,7 +15,6 @@ const ListaDePartidas = () => {
           </div>
 
           <ItemList />
-          <PageNavigator />
         </section>
       </div>
     </div>

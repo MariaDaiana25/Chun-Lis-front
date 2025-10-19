@@ -1,16 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import { createHttpService } from '../services/HttpService';
-import { createWSService } from '../services/WSService';
-import '../styles/ItemList.css';
+import React, { useState, useEffect } from "react";
+import { createHttpService } from "../services/HttpService";
+import { createWSService } from "../services/WSService";
+import "../styles/ItemList.css";
 import fondo3 from "../assets/papelsangre.jpg";
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from "react-router-dom";
 
 const ItemList = () => {
   const [games, setGames] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [connectedGameId, setConnectedGameId] = useState(null);
-  
+
   const httpService = createHttpService();
   const wsService = createWSService();
   const navigate = useNavigate();
@@ -18,10 +18,10 @@ const ItemList = () => {
   // Cargar partidas al montar el componente
   useEffect(() => {
     loadGames();
-    
+
     // Actualizar lista cada 10 segundos
     const interval = setInterval(loadGames, 10000);
-    
+
     return () => {
       clearInterval(interval);
       if (connectedGameId) {
@@ -32,29 +32,29 @@ const ItemList = () => {
 
   // Configurar WebSocket listeners
   useEffect(() => {
-    wsService.on('player_joined', (data) => {
-      console.log('Jugador se unió:', data);
+    wsService.on("player_joined", (data) => {
+      console.log("Jugador se unió:", data);
       loadGames(); // Refrescar lista cuando alguien se une
     });
 
-    wsService.on('game_started', (data) => {
-      console.log('Partida iniciada:', data);
+    wsService.on("game_started", (data) => {
+      console.log("Partida iniciada:", data);
       loadGames(); // Refrescar lista cuando una partida empieza
     });
 
-    wsService.on('connected', (data) => {
-      console.log('Conectado al WebSocket:', data);
+    wsService.on("connected", (data) => {
+      console.log("Conectado al WebSocket:", data);
     });
 
-    wsService.on('error', (data) => {
-      console.error('Error WebSocket:', data);
+    wsService.on("error", (data) => {
+      console.error("Error WebSocket:", data);
     });
 
     return () => {
-      wsService.off('player_joined');
-      wsService.off('game_started');
-      wsService.off('connected');
-      wsService.off('error');
+      wsService.off("player_joined");
+      wsService.off("game_started");
+      wsService.off("connected");
+      wsService.off("error");
     };
   }, [wsService]);
 
@@ -65,8 +65,8 @@ const ItemList = () => {
       const gamesData = await httpService.getGames();
       setGames(gamesData);
     } catch (err) {
-      console.error('Error loading games:', err);
-      setError('Error al cargar las partidas');
+      console.error("Error loading games:", err);
+      setError("Error al cargar las partidas");
     } finally {
       setLoading(false);
     }
@@ -77,38 +77,38 @@ const ItemList = () => {
       // Verificar que el jugador esté registrado
       const playerId = localStorage.getItem("player_id");
       if (!playerId) {
-        alert('Debes registrarte primero antes de unirte a una partida');
+        alert("Debes registrarte primero antes de unirte a una partida");
         return;
       }
 
       // Intentar unirse a la partida
       const response = await httpService.joinGame(gameId);
-      
+
       if (response) {
         // AGREGADO: Marcar que NO es host (se unió a partida existente)
         localStorage.setItem("is_host", "false");
         localStorage.setItem("partida_id", gameId);
-        
+
         // Conexión exitosa - conectar WebSocket para recibir actualizaciones en tiempo real
         wsService.connect(gameId);
         setConnectedGameId(gameId);
-        
+
         // Recargar la lista para mostrar el cambio
         await loadGames();
-        
+
         alert(`Te uniste exitosamente a la partida!`);
-        
+
         navigate(`/lobby/${gameId}`);
       }
     } catch (err) {
-      console.error('Error joining game:', err);
-      
+      console.error("Error joining game:", err);
+
       // Mostrar error específico del backend
-      let errorMessage = 'Error al unirse a la partida';
+      let errorMessage = "Error al unirse a la partida";
       if (err.message) {
         errorMessage = err.message;
       }
-      
+
       alert(errorMessage);
     }
   };
@@ -126,7 +126,7 @@ const ItemList = () => {
       <div className="item-list-container right">
         <div className="error">
           {error}
-          <button onClick={loadGames} style={{ marginLeft: '10px' }}>
+          <button onClick={loadGames} style={{ marginLeft: "10px" }}>
             Reintentar
           </button>
         </div>
@@ -136,10 +136,7 @@ const ItemList = () => {
 
   return (
     <div className="item-list-container right">
-      <ul 
-        className="item-list"
-        style={{ "--rcover": `url(${fondo3})` }}
-      >
+      <ul className="item-list" style={{ "--rcover": `url(${fondo3})` }}>
         {games.length === 0 ? (
           <li className="list-item">
             <div className="item-content">
@@ -149,34 +146,38 @@ const ItemList = () => {
         ) : (
           games.map((game) => {
             // Determinar si se puede unir a la partida
-            const canJoin = !game.started && game.players.length < game.max_players;
-            const gameStatus = game.started ? 'En curso' : 'Esperando jugadores';
-            
+            const canJoin =
+              !game.started && game.players.length < game.max_players;
+            const gameStatus = game.started
+              ? "En curso"
+              : "Esperando jugadores";
+
             return (
               <li key={game.id} className="list-item">
                 <div className="item-content">
                   <div className="item-icon">
-                    <span>{game.started ? '🎮' : '⏳'}</span>
+                    <span>{game.started ? "🎮" : "⏳"}</span>
                   </div>
                   <div className="game-info">
                     <span className="item-text">
                       Partida {game.id.slice(0, 8)}...
                     </span>
                     <span className="game-details">
-                      {game.players.length}/{game.max_players} jugadores - {gameStatus}
+                      {game.players.length}/{game.max_players} jugadores -{" "}
+                      {gameStatus}
                     </span>
                     {/* Mostrar nombres de jugadores si los hay */}
                     {game.players.length > 0 && (
                       <span className="players-list">
-                        Jugadores: {game.players.join(', ')}
+                        Jugadores: {game.players.join(", ")}
                       </span>
                     )}
                   </div>
                 </div>
-                
+
                 {/* Botón de unirse solo si la partida acepta jugadores */}
                 {canJoin && (
-                  <button 
+                  <button
                     className="join-btn"
                     onClick={() => handleJoinGame(game.id)}
                     title="Unirse a esta partida"
@@ -184,11 +185,11 @@ const ItemList = () => {
                     Unirse
                   </button>
                 )}
-                
+
                 {/* Mostrar estado si no se puede unir */}
                 {!canJoin && (
                   <span className="game-status">
-                    {game.started ? 'En curso' : 'Llena'}
+                    {game.started ? "En curso" : "Llena"}
                   </span>
                 )}
               </li>
@@ -196,16 +197,8 @@ const ItemList = () => {
           })
         )}
       </ul>
-      
+
       <div className="list-controls">
-        <button 
-          onClick={loadGames} 
-          className="refresh-btn"
-          title="Actualizar lista de partidas"
-        >
-          🔄 Actualizar
-        </button>
-        
         {/* Indicador de conexión WebSocket */}
         {connectedGameId && (
           <div className="connection-status">
