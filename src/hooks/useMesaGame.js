@@ -712,7 +712,7 @@ async function refreshPlayedSets() {
       toggleDraftSelect,
       refreshPlayedSets,
     },
-    actions: { onReponer, onDescartar, onJugarSet, onEndTurn,toggleDraftSelect,refreshPlayedSets, onAddCardSet},
+    actions: { onReponer, onDescartar, onJugarSet, onStealSet, onEndTurn,toggleDraftSelect,refreshPlayedSets, onAddCardSet},
     helpers: { HAND_TARGET },
   };
 }

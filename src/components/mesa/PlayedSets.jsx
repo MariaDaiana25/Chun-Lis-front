@@ -9,7 +9,7 @@ export default function PlayedSets({
   className = "",
   currentPlayerId = null,
   onStealSet = null,
-  playerHand = []
+  playerHand = [],
   onAddCard,
 }) {
   // Verificar si el jugador tiene "Another Victim" en su mano
@@ -17,7 +17,7 @@ export default function PlayedSets({
     playerHand.some(card => 
       card.t === "Another Victim" || 
       card.serverId === "Another Victim" ||
-      card.label === "Another Victim"
+      card.label === "Another Victim" 
     );
 
   return (
@@ -129,29 +129,18 @@ export default function PlayedSets({
                           playerHasAnotherVictim={playerHasAnotherVictim}
                         />
                       )}
-                    </div>
-                    <div className="ps-card-row">
-                      {(s.cards ?? []).map((c, idx) => {
-                        const label =
-                          typeof c === "string"
-                            ? c
-                            : c.t ?? c.name ?? c.label ?? c.codigo ?? `C${idx + 1}`;
-                        return (
-                          <div key={idx} className="ps-card">
-                            <span className="ps-card-text">{label}</span>
-                          </div>
-                        );
-                      })}
 
-                      <button
-                        className="ps-add-btn"
-                        onClick={() => onAddCard(s)}
-                      >
-                        Agregar carta
-                      </button>
-                    </div>
-                  </article>
-                ))}
+                      <div className="ps-card-row">
+                        <button
+                          className="ps-add-btn"
+                          onClick={() => onAddCard(s)}
+                        >
+                          Agregar carta
+                        </button>
+                      </div>
+                    </article> // ← Este cierre estaba faltando
+                  );
+                })}
               </div>
             </section>
           ))}
@@ -168,6 +157,6 @@ PlayedSets.propTypes = {
   className: PropTypes.string,
   currentPlayerId: PropTypes.number,
   onStealSet: PropTypes.func,
-  playerHand: PropTypes.array
+  playerHand: PropTypes.array,
   onAddCard: PropTypes.func.isRequired,
 };

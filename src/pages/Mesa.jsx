@@ -256,11 +256,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 </div>
 
                 <PlayedSets
-                  grouped={state.playedSetsGrouped}
-                  loading={state.playedSetsLoading}
-                  error={state.playedSetsError}
-                  onAddCard={handleAddCardClick}
-                />
+  grouped={state.playedSetsGrouped}
+  loading={state.playedSetsLoading}
+  error={state.playedSetsError}
+  onAddCard={handleAddCardClick}
+  currentPlayerId={playerId}
+  onStealSet={actions.onStealSet}
+  playerHand={state.myHand}
+/>
               </div>
 
               {setToAddCard && (
