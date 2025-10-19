@@ -335,6 +335,13 @@ async function loadSecrets() {
     if (finished) return setError("Partida finalizada.");
     if (!isMyTurn) return setError("No es tu turno para robar sets.");
 
+    // ✅ AGREGAR DEBUG DETALLADO AQUÍ
+  console.log("🎯 DEBUG - onStealSet llamado con:");
+  console.log("targetPlayerId:", targetPlayerId, "tipo:", typeof targetPlayerId);
+  console.log("setIndex:", setIndex, "tipo:", typeof setIndex);
+  console.log("playedSets:", playedSets);
+  console.log("playedSetsGrouped:", playedSetsGrouped);
+
     setLoading(true);
     setError("");
     try {
