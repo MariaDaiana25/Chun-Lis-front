@@ -17,12 +17,20 @@ export default function TableCenter({
   const [lastDiscardedId, setLastDiscardedId] = useState(null);
   const ended = Number.isFinite(remainingDeck) && remainingDeck <= 0;
 
+function normalizeLabel(label) {
+  if (!label) return "?";
+  return label
+    .replace(/_/g, " ") // reemplaza guiones bajos por espacios
+    .replace(/\b\w/g, (c) => c.toUpperCase()) // capitaliza cada palabra
+    .trim();
+}
+
   const normalizedMesaSets = mesaSets.map((set) => ({
     ...set,
     playerName: set.player_name || set.playerName || `Jugador ${set.playerId}`,
     cards: (set.cards || []).map((c) => ({
       id: c.id,
-      label: c.label || c.name || c.t || c.id || "?",
+      label: normalizeLabel(c.label || c.name || c.t || c.id || "?"),
     })),
   }));
 
@@ -119,7 +127,7 @@ export default function TableCenter({
                 {set.cards.map((c) => (
                   <Card
                     key={c.id}
-                    label={c.t || c.label || "?"}
+                    label={c.label}
                     w={70}
                     h={100}
                   />
