@@ -108,9 +108,6 @@ export default function DraftView({
               // fallback: try to locate by id
               idx = draftCards.findIndex((c, i) => (c.id || i) === firstKey || String(i) === String(firstKey));
             }
-            if (idx === -1) return;
-            const ok = window.confirm('¿Tomar la carta seleccionada del draft?');
-            if (!ok) return;
             try {
               console.debug('DraftView: taking selected index', idx, { firstKey, draftSelected });
               await takeDraftCard(idx);
