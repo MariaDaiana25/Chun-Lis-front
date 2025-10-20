@@ -137,6 +137,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             draftCards={draftCards}
             loading={draftLoading}
             error={draftError}
+            myHand={myHand}
+            isMyTurn={isMyTurn}
+            takeDraftCard={actions.takeDraftCard}
+            draftSelected={state.draftSelected}
+            toggleDraftSelect={actions.toggleDraftSelect}
           />
 
           {/* Llamada: TableCenter abre la ventana */}

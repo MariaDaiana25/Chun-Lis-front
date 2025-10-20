@@ -96,8 +96,6 @@ const ItemList = () => {
         // Recargar la lista para mostrar el cambio
         await loadGames();
 
-        alert(`Te uniste exitosamente a la partida!`);
-
         navigate(`/lobby/${gameId}`);
       }
     } catch (err) {

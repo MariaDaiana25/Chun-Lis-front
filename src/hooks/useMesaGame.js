@@ -36,9 +36,19 @@ export function useMesaGame({ gameId, playerId }) {
   const [playedSetsError, setPlayedSetsError] = useState(null);
 
   const toggleDraftSelect = useCallback((key) => {
-    setDraftSelected((prev) =>
-      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
-    );
+    // normalize to numeric index when possible
+    try {
+      console.debug('toggleDraftSelect called with', key);
+    } catch (e) {}
+    setDraftSelected((prev) => {
+      const isNumber = typeof key === 'number' || (!Number.isNaN(Number(key)) && String(key).trim() !== '');
+      const idx = isNumber ? Number(key) : key;
+      const existsIndex = prev.findIndex((v) => v === idx || v === String(idx));
+      if (existsIndex >= 0) {
+        return prev.filter((v) => !(v === idx || v === String(idx)));
+      }
+      return [...prev, idx];
+    });
   }, []);
 
   const isMyTurn =
@@ -239,6 +249,135 @@ export function useMesaGame({ gameId, playerId }) {
       await refreshDecksCount();
     } catch (e) {
       setError(e?.message || String(e));
+    }
+  }
+
+  // ===============================
+  // 🃏 Tomar carta del draft
+  // ===============================
+  async function takeDraftCard(draftIndex) {
+    if (finished) return setDraftError('Partida finalizada.');
+    if (!isMyTurn) return setDraftError('No es tu turno para tomar del draft.');
+    if (myHand.length >= HAND_TARGET) return setDraftError('No puedes tomar una carta del draft porque tu mano ya tiene 6 cartas');
+
+    // Validate index
+    if (!Number.isFinite(draftIndex) || draftIndex < 0 || draftIndex >= (draftCards?.length || 0)) {
+      return setDraftError('Índice de carta de draft inválido');
+    }
+
+    // Optimistic update: remove from draft and append to hand locally
+    const prevDraft = draftCards.slice();
+    const prevHand = myHand.slice();
+    const optimisticCard = { ...(draftCards[draftIndex] || {}), fromServer: false };
+
+    const newDraft = prevDraft.filter((_, i) => i !== draftIndex);
+    setDraftCards(newDraft);
+    setMyHand((prev) => {
+      const appended = [...(prev || []), optimisticCard].slice(0, HAND_TARGET);
+      return appended;
+    });
+
+    setDraftLoading(true);
+    setDraftError(null);
+    // helper: retry wrapper for transient errors
+    async function callWithRetries(attempts = 3, delayMs = 300) {
+      let lastErr = null;
+      for (let i = 0; i < attempts; i++) {
+        try {
+          console.debug('takeDraftCard: calling API attempt', i + 1, { gameId, playerId, draftIndex });
+          const resp = await cardService.takeFromDraft({ gameId, playerId, draftIndex });
+          console.debug('takeDraftCard: API response', resp);
+          return resp;
+        } catch (err) {
+          lastErr = err;
+          const status = err?.status || (err?.data && err.data.status) || null;
+          // If 404 or 400, don't retry
+          if (status === 404 || status === 400 || String(err?.message || '').toLowerCase().includes('not found')) {
+            throw err;
+          }
+          // transient: wait and retry
+          const wait = delayMs * Math.pow(2, i);
+          console.warn('takeDraftCard: transient error, retrying after', wait, 'ms', err);
+          // small sleep
+          await new Promise((r) => setTimeout(r, wait));
+        }
+      }
+      throw lastErr;
+    }
+
+    try {
+      const res = await callWithRetries(3, 300);
+
+      // On success, reconcile authoritative server response if present
+      if (Array.isArray(res?.player_hand)) {
+        setMyHand(normalizeCards(res.player_hand).slice(0, HAND_TARGET));
+      } else if (res?.taken_card) {
+        // server returned the concrete taken card; replace the optimistic one if ids differ
+        setMyHand((prev) => {
+          const rest = (prev || []).slice(0, HAND_TARGET).filter((c) => c !== optimisticCard);
+          const appended = normalizeCards([res.taken_card]);
+          return [...rest, ...appended].slice(0, HAND_TARGET);
+        });
+      } else {
+        // No authoritative hand: keep optimistic but refresh as safety
+        await loadCards().catch(() => {});
+      }
+
+      const draftArr = Array.isArray(res?.draft)
+        ? res.draft
+        : Array.isArray(res?.draft_cards)
+        ? res.draft_cards
+        : Array.isArray(res?.top_cards)
+        ? res.top_cards
+        : null;
+
+      if (Array.isArray(draftArr)) {
+        setDraftCards(normalizeCards(draftArr));
+      } else {
+        // If backend repopulates draft, load authoritative state
+        await loadDraftCards().catch(() => {});
+      }
+
+      if (typeof res?.remaining_deck === 'number') setDeckRemainingLS(gameId, res.remaining_deck);
+
+      // change phase on server; refresh local turn info
+      await refreshTurnInfo();
+      await refreshDecksCount();
+
+      return res;
+    } catch (err) {
+      console.error('Error al tomar carta del draft (optimistic):', err);
+      const status = err?.status || (err?.data && err.data.status) || null;
+      // If server responds 404 (endpoint missing) do NOT revert optimistic UI — keep local change and warn user
+      if (status === 404 || String(err?.message || '').toLowerCase().includes('not found')) {
+        setDraftError('Advertencia: servidor no persistió la acción (404). Se aplicó localmente, se intentará sincronizar en segundo plano.');
+        // schedule a background reconciliation attempt (don't block UI)
+        setTimeout(async () => {
+          try {
+            await loadCards();
+            await loadDraftCards();
+            await refreshDecksCount();
+          } catch (e) {
+            console.warn('Background resync failed', e);
+          }
+        }, 2000);
+        return err;
+      }
+
+      // For other errors, revert optimistic changes and try a sync
+      setDraftCards(prevDraft);
+      setMyHand(prevHand);
+      setDraftError(err?.message || 'Error al tomar carta del draft');
+      try {
+        await loadCards();
+        await loadDraftCards();
+        await refreshDecksCount();
+      } catch (e) {
+        // ignore
+      }
+      throw err;
+    } finally {
+      setDraftLoading(false);
     }
   }
 
@@ -633,6 +772,7 @@ export function useMesaGame({ gameId, playerId }) {
       onDescartar,
       onJugarSet,
       onStealSet,
+      takeDraftCard,
       onEndTurn,
       toggleDraftSelect,
       refreshPlayedSets,
