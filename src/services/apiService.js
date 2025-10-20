@@ -54,7 +54,11 @@ async function makeRequest(endpoint, options = {}) {
     return await response.text();
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(`Error de conexión: ${error.message}`, 0, { originalError: error });
+    // Normalize network/unknown errors to ApiError with status 0
+    const apiErr = new ApiError(`Error de conexión: ${error.message}`, 0, { originalError: error });
+    // If the original error had a status, forward it
+    if (error?.status) apiErr.status = error.status;
+    throw apiErr;
   }
 }
 
@@ -229,6 +233,18 @@ export const cardService = {
     return makeRequest(path, {
       method: 'POST',
       body: { player_id: Number(playerId) }, // SOLO player_id
+      signal,
+    });
+  },
+  /** POST /game/take-draft-card  body: { game_id, player_id, draft_index } */
+  async takeFromDraft({ gameId, playerId, draftIndex, signal } = {}) {
+    return makeRequest('/game/take-draft-card', {
+      method: 'POST',
+      body: {
+        game_id: String(gameId),
+        player_id: Number(playerId),
+        draft_index: Number(draftIndex),
+      },
       signal,
     });
   },

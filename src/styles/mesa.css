@@ -185,7 +185,8 @@
   border: 1px solid rgba(255, 255, 255, 0.15);
   backdrop-filter: blur(6px);
   z-index: 12;
-  pointer-events: none;
+  /* Allow interaction with draft (was disabling clicks) */
+  pointer-events: auto;
 }
 
 /* Centra las tres cartas del draft */
@@ -193,6 +194,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  cursor: pointer;
 }
 
 .draft-header h3 {
@@ -217,7 +219,7 @@
   transform: scale(0.9);
   opacity: 0.9;
   transition: transform 0.2s ease, opacity 0.2s ease;
-  cursor: default;
+  cursor: pointer;
   border: 1px solid rgba(240, 234, 222, 0.3); /* Borde más visible para cartas fijas */
 }
 
