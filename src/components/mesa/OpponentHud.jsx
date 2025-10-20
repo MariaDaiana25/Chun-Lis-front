@@ -7,17 +7,24 @@ export default function OpponentHud({ name, rot = 0, isTurn }) {
     <div
       className="opp-hud"
       style={{
-        border: isTurn ? "3px solid gold" : "none",
+        border: isTurn,
         borderRadius: 12,
         padding: 4,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        position: "relative",
       }}
     >
-      <div className="hand">
-        <Card label="" w={66} h={102} innerRot={innerRot} />
-      </div>
+      {/* Solo mostrar los secretos debajo del nombre del oponente, no arriba ni duplicados */}
       <div
         className="secrets"
-        style={{ display: "flex", gap: 8, justifyContent: "center" }}
+        style={{
+          display: "flex",
+          gap: 8,
+          justifyContent: "center",
+          marginTop: 130,
+        }}
       >
         {Array.from({ length: 3 }).map((_, i) => (
           <img
@@ -38,7 +45,7 @@ export default function OpponentHud({ name, rot = 0, isTurn }) {
         style={{ transform: `rotate(${innerRot}deg)`, marginTop: 4 }}
       >
         {name}
-        {isTurn && " ⭐"}
+        {isTurn}
       </div>
     </div>
   );

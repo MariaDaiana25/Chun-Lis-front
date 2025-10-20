@@ -17,13 +17,13 @@ export default function TableCenter({
   const [lastDiscardedId, setLastDiscardedId] = useState(null);
   const ended = Number.isFinite(remainingDeck) && remainingDeck <= 0;
 
-function normalizeLabel(label) {
-  if (!label) return "?";
-  return label
-    .replace(/_/g, " ") // reemplaza guiones bajos por espacios
-    .replace(/\b\w/g, (c) => c.toUpperCase()) // capitaliza cada palabra
-    .trim();
-}
+  function normalizeLabel(label) {
+    if (!label) return "?";
+    return label
+      .replace(/_/g, " ") // reemplaza guiones bajos por espacios
+      .replace(/\b\w/g, (c) => c.toUpperCase()) // capitaliza cada palabra
+      .trim();
+  }
 
   const normalizedMesaSets = mesaSets.map((set) => ({
     ...set,
@@ -125,12 +125,7 @@ function normalizeLabel(label) {
               </div>
               <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
                 {set.cards.map((c) => (
-                  <Card
-                    key={c.id}
-                    label={c.label}
-                    w={70}
-                    h={100}
-                  />
+                  <Card key={c.id} label={c.label} w={70} h={100} />
                 ))}
               </div>
             </div>

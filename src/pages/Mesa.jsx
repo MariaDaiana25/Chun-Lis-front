@@ -62,7 +62,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     showTurnEnded,
   } = state;
 
-  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet } = actions;
+  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet } =
+    actions;
   const { HAND_TARGET } = helpers;
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
@@ -108,13 +109,43 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const [setToAddCard, setSetToAddCard] = useState(null);
-  
+
   const handleAddCardClick = (targetSet) => {
     setSetToAddCard(targetSet);
   };
 
   const goToGameList = () => navigate("/listarpartida");
-  const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
+  // Get all rivals (other players) except the current player, using playerId for uniqueness
+  const allPlayers = Array.isArray(state.playedSets)
+    ? Array.from(
+        new Set(
+          state.playedSets
+            .map((set) => ({
+              playerId: set.player_id,
+              playerName: set.player_name || set.playerName || set.player,
+            }))
+            .filter((p) => p.playerId !== playerId)
+        )
+      )
+    : [];
+  // Remove duplicates by playerId
+  const rivalsList = allPlayers.filter(
+    (p, idx, arr) =>
+      p.playerId !== playerId &&
+      arr.findIndex((x) => x.playerId === p.playerId) === idx
+  );
+  const rivals = useMemo(
+    () =>
+      rivalsList.length > 0
+        ? rivalsList.map((r, idx) => ({
+            name: r.playerName,
+            dx: 0,
+            dy: -33 - idx * 20,
+            rot: 180,
+          }))
+        : [],
+    [rivalsList]
+  );
 
   const [discardVersion, setDiscardVersion] = useState(0);
 
@@ -165,7 +196,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 transform: `translate(-50%, -50%) translate(${r.dx}vmin, ${r.dy}vmin) rotate(${r.rot}deg)`,
               }}
             >
-              <OpponentHud name={r.name} rot={r.rot} isTurn={false} />
+              <OpponentHud
+                name={r.name}
+                rot={r.rot}
+                isTurn={r.name === currentPlayerName}
+              />
             </div>
           ))}
 
@@ -261,81 +296,84 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 </div>
 
                 <PlayedSets
-  grouped={state.playedSetsGrouped}
-  loading={state.playedSetsLoading}
-  error={state.playedSetsError}
-  onAddCard={handleAddCardClick}
-  currentPlayerId={playerId}
-  onStealSet={actions.onStealSet}
-  playerHand={state.myHand}
-/>
+                  grouped={state.playedSetsGrouped}
+                  loading={state.playedSetsLoading}
+                  error={state.playedSetsError}
+                  onAddCard={handleAddCardClick}
+                  currentPlayerId={playerId}
+                  onStealSet={actions.onStealSet}
+                  playerHand={state.myHand}
+                />
               </div>
 
               {setToAddCard && (
+                <div
+                  onClick={() => setSetToAddCard(null)}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    background: "rgba(0,0,0,0.6)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 200,
+                  }}
+                >
                   <div
-                    onClick={() => setSetToAddCard(null)}
+                    onClick={(e) => e.stopPropagation()}
                     style={{
-                      position: "absolute",
-                      inset: 0,
-                      background: "rgba(0,0,0,0.6)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 200,
+                      background: "#1b1b1b",
+                      padding: "20px",
+                      borderRadius: "10px",
+                      width: "600px",
+                      maxHeight: "80vh",
+                      overflowY: "auto",
+                      color: "white",
                     }}
                   >
+                    <h3>Seleccioná una carta para agregar al set</h3>
                     <div
-                      onClick={(e) => e.stopPropagation()}
+                      style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}
+                    >
+                      {myHand.map((card) => (
+                        <button
+                          key={card.id}
+                          onClick={() =>
+                            handleConfirmAddCard(setToAddCard, card)
+                          }
+                          style={{
+                            background: "#333",
+                            color: "#fff",
+                            padding: "10px 14px",
+                            border: "1px solid #555",
+                            borderRadius: "6px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {card.t}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => setSetToAddCard(null)}
                       style={{
-                        background: "#1b1b1b",
-                        padding: "20px",
-                        borderRadius: "10px",
-                        width: "600px",
-                        maxHeight: "80vh",
-                        overflowY: "auto",
-                        color: "white",
+                        marginTop: "15px",
+                        background: "#444",
+                        color: "#fff",
+                        padding: "6px 10px",
+                        border: "none",
+                        borderRadius: "8px",
+                        cursor: "pointer",
                       }}
                     >
-                      <h3>Seleccioná una carta para agregar al set</h3>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-                        {myHand.map((card) => (
-                          <button
-                            key={card.id}
-                            onClick={() => handleConfirmAddCard(setToAddCard, card)}
-                            style={{
-                              background: "#333",
-                              color: "#fff",
-                              padding: "10px 14px",
-                              border: "1px solid #555",
-                              borderRadius: "6px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            {card.t}
-                          </button>
-                        ))}
-                      </div>
-                      
-                      <button
-                        onClick={() => setSetToAddCard(null)}
-                        style={{
-                          marginTop: "15px",
-                          background: "#444",
-                          color: "#fff",
-                          padding: "6px 10px",
-                          border: "none",
-                          borderRadius: "8px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
+                      Cancelar
+                    </button>
                   </div>
-                )}
+                </div>
+              )}
             </div>
           )}
-
         </div>
       </div>
     </div>
