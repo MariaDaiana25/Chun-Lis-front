@@ -82,14 +82,6 @@ export default function PlayerHand({
         </button>
 
         <button
-          onClick={onPassAction}
-          disabled={disablePass}
-          title="Pasar acción principal (luego debes descartar)"
-        >
-          Pasar acción
-        </button>
-
-        <button
           onClick={onDescartar}
           disabled={disableDiscard || selectedIds.length === 0}
           title="Descartar cartas seleccionadas"
