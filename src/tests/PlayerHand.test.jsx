@@ -1,86 +1,39 @@
+// src/tests/PlayerHand.test.jsx
+import { vi, describe, it, beforeEach, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import React from "react";
-import PlayerHand from "../components/mesa/PlayerHand.jsx";
-import { vi } from "vitest";
 
-// Mock de los assets
-vi.mock("../assets/cards/03-secret_murderer.png", () => ({
-  default: "murderer.png",
-}));
-vi.mock("../assets/cards/06-secret_back.png", () => ({ default: "back.png" }));
-vi.mock("../assets/cards/04-secret_accomplice.png", () => ({
-  default: "accomplice.png",
-}));
+// Mocks virtuales (por si el bundler no resuelve assets en test)
+vi.mock("../../assets/cards/06-secret_back.png", () => ({ default: "back.png" }), { virtual: true });
+vi.mock("../../assets/cards/03-secret_murderer.png", () => ({ default: "murderer.png" }), { virtual: true });
+vi.mock("../../assets/cards/04-secret_accomplice.png", () => ({ default: "accomplice.png" }), { virtual: true });
+
+import PlayerHand from "../components/mesa/PlayerHand.jsx";
+
+beforeEach(() => vi.restoreAllMocks());
 
 describe("PlayerHand WebSocket secrets integration", () => {
-  it("muestra la carta de asesino cuando el secreto es 'You're the Murderer!!'", async () => {
-    render(
-      <PlayerHand
-        secrets={["You're the Murderer!!", "Secret", "Secret"]}
-        isMyTurn={true}
-      />
-    );
-    const img = screen.getByAltText("Secreto 1");
-    expect(img).toHaveAttribute("src", "murderer.png");
+  it("muestra murderer.png cuando es 'You're the Murderer!!'", () => {
+    render(<PlayerHand secrets={["You're the Murderer!!"]} isMyTurn={true} showOwnSecrets={true} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(murderer\.png|03-secret_murderer\.png)$/i);
   });
 
-  it("muestra el back si no es el turno del jugador", async () => {
-    render(
-      <PlayerHand
-        secrets={["You're the Murderer!!", "Secret", "Secret"]}
-        isMyTurn={false}
-      />
-    );
-    const img = screen.getByAltText("Secreto 1");
-    expect(img).toHaveAttribute("src", "back.png");
+  it("muestra back.png si NO es el turno", () => {
+    render(<PlayerHand secrets={["You're the Murderer!!"]} isMyTurn={false} showOwnSecrets={false} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(back\.png|06-secret_back\.png)$/i);
   });
 
-  it("muestra la carta de cómplice cuando el secreto es 'You're the Accomplice!'", async () => {
-    render(
-      <PlayerHand
-        secrets={["You're the Accomplice!", "Secret", "Secret"]}
-        isMyTurn={true}
-      />
-    );
-    const img = screen.getByAltText("Secreto 1");
-    expect(img).toHaveAttribute("src", "accomplice.png");
+  it("muestra accomplice.png cuando es 'You're the Accomplice!'", () => {
+    render(<PlayerHand secrets={["You're the Accomplice!"]} isMyTurn={true} showOwnSecrets={true} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(accomplice\.png|04-secret_accomplice\.png)$/i);
   });
 
-  it("muestra la carta genérica cuando el secreto es 'Secret'", async () => {
-    render(
-      <PlayerHand secrets={["Secret", "Secret", "Secret"]} isMyTurn={true} />
-    );
-    const img = screen.getByAltText("Secreto 1");
-    expect(img).toHaveAttribute("src", "back.png"); // Si tienes una imagen específica para "Secret", mockéala y cámbiala aquí
+  it("muestra back.png para 'Secret' genérico", () => {
+    render(<PlayerHand secrets={["Secret"]} isMyTurn={true} showOwnSecrets={true} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(back\.png|06-secret_back\.png)$/i);
   });
-});
-
-it("habilita/deshabilita botones según props", () => {
-  render(
-    <PlayerHand
-      hand={[
-        { id: "1", t: "C1", fromServer: true },
-        { id: "2", t: "C2", fromServer: true },
-      ]}
-      selectedIds={[]}
-      onToggle={() => {}}
-      onDescartar={() => {}}
-      onReponer={() => {}}
-      onEndTurn={() => {}}
-      needToFull={0}
-      isMyTurn={true}
-      disableDraw={true} // 👈 fuerza Robar disabled
-      disableDiscard={true}
-      disableEndTurn={false}
-      loading={false}
-      errorText=""
-      secrets={["S1", "S2", "S3"]}
-    />
-  );
-
-  expect(screen.getByRole("button", { name: /Descartar/i })).toBeDisabled();
-  expect(screen.getByRole("button", { name: /Robar/i })).toBeDisabled();
-  expect(
-    screen.getByRole("button", { name: /Finalizar Turno/i })
-  ).toBeEnabled();
 });

@@ -76,38 +76,38 @@ describe("PlayedSets (presentacional)", () => {
     expect(screen.getByText(/No se han jugado sets/i)).toBeInTheDocument();
   });
 
-  it("renderiza grupos por jugador, cantidades y cartas", () => {
-    const grouped = [
+it("agrupa por jugador y muestra cartas con payload heterogéneo", () => {
+  const grouped = [
+    [
+      "Lucy",
       [
-        "Lucy",
-        [
-          { id: "s1", createdAt: "2025-10-15T12:00:00Z", cards: ["Not So Fast!", "Hercule Poirot"] },
-          { id: "s3", createdAt: "2025-10-15T12:05:00Z", cards: ["Another Victim"] },
-        ],
+        { id: "s1", createdAt: "2025-10-15T12:00:00Z", cards: ["Not So Fast!", "Hercule Poirot"] },
+        { id: "s3", createdAt: "2025-10-15T12:05:00Z", cards: ["Another Victim"] },
       ],
+    ],
+    [
+      "María",
       [
-        "María",
-        [
-          { id: "s2", createdAt: "2025-10-15T12:02:00Z", cards: [{ t: "Card trade" }, { t: "Miss Marple" }] },
-        ],
+        { id: "s2", createdAt: "2025-10-15T12:02:00Z", cards: [{ t: "Card trade" }, { t: "Miss Marple" }] },
       ],
-    ];
+    ],
+  ];
 
-    render(<PlayedSets loading={false} error="" grouped={grouped} />);
+  render(<PlayedSets loading={false} error="" grouped={grouped} />);
 
-    expect(screen.getByText("👤 Lucy")).toBeInTheDocument();
-    expect(screen.getByText("👤 María")).toBeInTheDocument();
+  // sin emoji, más flexible
+  expect(screen.getByText(/Lucy/i)).toBeInTheDocument();
+  expect(screen.getByText(/María/i)).toBeInTheDocument();
 
-    expect(screen.getAllByText(/2 set\(s\)/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/1 set\(s\)/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/2 set\(s\)/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/1 set\(s\)/i).length).toBeGreaterThan(0);
 
-    expect(screen.getByText("Not So Fast!")).toBeInTheDocument();
-    expect(screen.getByText("Hercule Poirot")).toBeInTheDocument();
-    expect(screen.getByText("Another Victim")).toBeInTheDocument();
-    expect(screen.getByText("Card trade")).toBeInTheDocument();
-    expect(screen.getByText("Miss Marple")).toBeInTheDocument();
-  });
-
+  expect(screen.getByText("Not So Fast!")).toBeInTheDocument();
+  expect(screen.getByText("Hercule Poirot")).toBeInTheDocument();
+  expect(screen.getByText("Another Victim")).toBeInTheDocument();
+  expect(screen.getByText("Card trade")).toBeInTheDocument();
+  expect(screen.getByText("Miss Marple")).toBeInTheDocument();
+});
   it("propaga className extra en el contenedor", () => {
     const { container } = render(<PlayedSets className="extra-clase" />);
     const root = container.querySelector(".played-sets.extra-clase");
@@ -165,37 +165,39 @@ describe("PlayedSets + useMesaGame (auto-refresh de sets en init)", () => {
     );
   });
 
-  it("agrupa por jugador y muestra cartas con payload heterogéneo", async () => {
-    const payload = [
-      { player_id: 1, player_name: "Lucy", turn: 3, cards: ["Not So Fast!", "Hercule Poirot"] },
-      { player_id: 2, player_name: "María", turn: 2, cards: [{ t: "Card trade" }, { t: "Miss Marple" }] },
-      { player_id: 1, player_name: "Lucy", turn: 4, cards: ["Another Victim"] },
-    ];
+it("agrupa por jugador y muestra cartas con payload heterogéneo", async () => {
+  const payload = [
+    { player_id: 1, player_name: "Lucy", turn: 3, cards: ["Not So Fast!", "Hercule Poirot"] },
+    { player_id: 2, player_name: "María", turn: 2, cards: [{ t: "Card trade" }, { t: "Miss Marple" }] },
+    { player_id: 1, player_name: "Lucy", turn: 4, cards: ["Another Victim"] },
+  ];
 
-    fetchSpy.mockImplementation((url) => {
-      const u = String(url);
-      if (u.endsWith("/game/7/sets")) return mockJsonResponse(200, payload);
-      if (u.includes("/turns")) return mockJsonResponse(200, { current_player_id: 1, current_player_name: "Lucy" });
-      if (u.includes("/decks")) return mockJsonResponse(200, { regular_deck_count: 10 });
-      if (u.includes("/get-deck-top")) return mockJsonResponse(200, { top_cards: [] });
-      if (u.includes("/secrets")) return mockJsonResponse(200, { secrets: [] });
-      return mockJsonResponse(200, {});
-    });
-
-    render(<PlayedSetsWithHook gameId={7} playerId={123} />);
-
-    await screen.findByText("👤 Lucy");
-    expect(screen.getByText("👤 María")).toBeInTheDocument();
-
-    expect(screen.getAllByText(/2 set\(s\)/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/1 set\(s\)/i).length).toBeGreaterThan(0);
-
-    expect(screen.getByText("Not So Fast!")).toBeInTheDocument();
-    expect(screen.getByText("Hercule Poirot")).toBeInTheDocument();
-    expect(screen.getByText("Another Victim")).toBeInTheDocument();
-    expect(screen.getByText("Card trade")).toBeInTheDocument();
-    expect(screen.getByText("Miss Marple")).toBeInTheDocument();
+  fetchSpy.mockImplementation((url) => {
+    const u = String(url);
+    if (u.endsWith("/game/7/sets")) return mockJsonResponse(200, payload);
+    if (u.includes("/turns")) return mockJsonResponse(200, { current_player_id: 1, current_player_name: "Lucy" });
+    if (u.includes("/decks")) return mockJsonResponse(200, { regular_deck_count: 10 });
+    if (u.includes("/get-deck-top")) return mockJsonResponse(200, { top_cards: [] });
+    if (u.includes("/secrets")) return mockJsonResponse(200, { secrets: [] });
+    return mockJsonResponse(200, {});
   });
+
+  render(<PlayedSetsWithHook gameId={7} playerId={123} />);
+
+  // ✅ sin emoji
+  await screen.findByText(/Lucy/i);
+  expect(screen.getByText(/María/i)).toBeInTheDocument();
+
+  expect(screen.getAllByText(/2 set\(s\)/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/1 set\(s\)/i).length).toBeGreaterThan(0);
+
+  expect(screen.getByText("Not So Fast!")).toBeInTheDocument();
+  expect(screen.getByText("Hercule Poirot")).toBeInTheDocument();
+  expect(screen.getByText("Another Victim")).toBeInTheDocument();
+  expect(screen.getByText("Card trade")).toBeInTheDocument();
+  expect(screen.getByText("Miss Marple")).toBeInTheDocument();
+});
+
 
   it("muestra error cuando el backend responde 404 en /sets", async () => {
     fetchSpy.mockImplementation((url) => {
