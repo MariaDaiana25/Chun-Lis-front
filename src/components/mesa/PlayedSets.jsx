@@ -1,9 +1,16 @@
+import React, { useMemo } from "react";
 import PropTypes from "prop-types";
 import "../../styles/PlayedSets.css";
 import StealSetButton from "./StealSetButton";
 
+function getSetKey(s, fallbackIndex = 0) {
+  // Normalizamos un identificador estable para el set
+  return String(s?.id ?? s?.set_id ?? s?.setId ?? `set_${fallbackIndex}`);
+}
+
 export default function PlayedSets({
   grouped,
+  allSets = [],           // <- NUEVO: lista plana con el orden real (playedSets)
   loading,
   error,
   className = "",
@@ -13,12 +20,25 @@ export default function PlayedSets({
   onAddCard,
 }) {
   // Verificar si el jugador tiene "Another Victim" en su mano
-  const playerHasAnotherVictim = Array.isArray(playerHand) && 
-    playerHand.some(card => 
-      card.t === "Another Victim" || 
-      card.serverId === "Another Victim" ||
-      card.label === "Another Victim" 
+  const playerHasAnotherVictim =
+    Array.isArray(playerHand) &&
+    playerHand.some(
+      (card) =>
+        card.t === "Another Victim" ||
+        card.serverId === "Another Victim" ||
+        card.label === "Another Victim"
     );
+
+  // Mapa id -> índiceGlobal según la lista plana `allSets` (playedSets)
+  const globalIndexById = useMemo(() => {
+    const map = new Map();
+    if (Array.isArray(allSets)) {
+      allSets.forEach((s, i) => {
+        map.set(getSetKey(s, i), i);
+      });
+    }
+    return map;
+  }, [allSets]);
 
   return (
     <div className={`played-sets ${className}`}>
@@ -40,20 +60,36 @@ export default function PlayedSets({
               </header>
 
               <div className="ps-cards">
-                {sets.map((s, setIndex) => {
-                  // Verificar si este set pertenece a otro jugador (robable)
+                {sets.map((s, setIndexInGroup) => {
                   const isOwnSet = s.player_id === currentPlayerId;
                   const isStealable = !isOwnSet && onStealSet && playerHasAnotherVictim;
-                  const isStolen = s.stolen; // Verificar si es un set robado
-                  const isStolenFromMe = s.stolen_from_me; // Verificar si es una notificación de robo
-                  const isStolenNotification = s.is_stolen_notification; // Verificar si es solo notificación
+
+                  const isStolen = s.stolen;
+                  const isStolenFromMe = s.stolen_from_me;
+                  const isStolenNotification = s.is_stolen_notification;
+
+                  // Calculamos el índice global usando el id del set
+                  const key = getSetKey(s, setIndexInGroup);
+                  const globalIndex = globalIndexById.has(key)
+                    ? globalIndexById.get(key)
+                    : (Array.isArray(allSets)
+                        ? allSets.findIndex((x, i) => getSetKey(x, i) === key)
+                        : -1);
+
+                  if (globalIndex === -1) {
+                    // Aviso silencioso en consola si no pudimos resolver el índice global
+                    // (fallback para no romper la UI; el botón no se mostrará inválido)
+                    // Puedes quitar este console.warn si no lo querés.
+                    // eslint-disable-next-line no-console
+                    console.warn("No se encontró índice global para set", key, s);
+                  }
 
                   // Si es una notificación de robo, mostrar un mensaje especial
                   if (isStolenNotification) {
                     return (
-                      <article key={s.id} className="ps-set ps-stolen-notification">
+                      <article key={key} className="ps-set ps-stolen-notification">
                         <div className="ps-set-meta">
-                          <span className="ps-meta-chip" style={{background: '#dc3545'}}>
+                          <span className="ps-meta-chip" style={{ background: "#dc3545" }}>
                             Set Robado
                           </span>
                           {s.stolen_at && (
@@ -83,7 +119,7 @@ export default function PlayedSets({
                   }
 
                   return (
-                    <article key={s.id} className="ps-set">
+                    <article key={key} className="ps-set">
                       <div className="ps-set-meta">
                         {s.createdAt && (
                           <time className="ps-time" dateTime={s.createdAt}>
@@ -91,21 +127,25 @@ export default function PlayedSets({
                           </time>
                         )}
                         {isOwnSet && (
-                          <span className="ps-meta-chip" style={{background: '#28a745'}}>
+                          <span className="ps-meta-chip" style={{ background: "#28a745" }}>
                             Tu set
                           </span>
                         )}
                         {isStolen && s.stolen_from_name && (
-                          <span className="ps-meta-chip" style={{background: '#ffc107', color: '#000'}}>
+                          <span
+                            className="ps-meta-chip"
+                            style={{ background: "#ffc107", color: "#000" }}
+                          >
                             Robado de {s.stolen_from_name}
                           </span>
                         )}
                         {isStolenFromMe && s.stolen_by_name && (
-                          <span className="ps-meta-chip" style={{background: '#dc3545'}}>
+                          <span className="ps-meta-chip" style={{ background: "#dc3545" }}>
                             Robado por {s.stolen_by_name}
                           </span>
                         )}
                       </div>
+
                       <div className="ps-card-row">
                         {(s.cards ?? []).map((c, idx) => {
                           const label =
@@ -119,26 +159,26 @@ export default function PlayedSets({
                           );
                         })}
                       </div>
-                      
-                      {/* Botón de robo para sets de otros jugadores */}
-                      {isStealable && (
+
+                      {/* Botón de robo para sets de otros jugadores, usando índice GLOBAL */}
+                      {isStealable && globalIndex >= 0 && (
                         <StealSetButton
                           targetPlayerId={s.player_id}
-                          setIndex={setIndex}
+                          setIndex={globalIndex}   // <-- índice global correcto
                           onStealSet={onStealSet}
                           playerHasAnotherVictim={playerHasAnotherVictim}
                         />
                       )}
 
                       <div className="ps-card-row">
-                        <button
-                          className="ps-add-btn"
-                          onClick={() => onAddCard(s)}
-                        >
-                          Agregar carta
-                        </button>
+                      <button
+                        className="ps-add-btn"
+                        onClick={() => onAddCard({ setId: String(s.id ?? s.set_id ?? "") })}
+                      >
+                        Agregar carta
+                      </button>
                       </div>
-                    </article> // ← Este cierre estaba faltando
+                    </article>
                   );
                 })}
               </div>
@@ -151,7 +191,8 @@ export default function PlayedSets({
 }
 
 PlayedSets.propTypes = {
-  grouped: PropTypes.array, 
+  grouped: PropTypes.array,       
+  allSets: PropTypes.array,       
   loading: PropTypes.bool,
   error: PropTypes.string,
   className: PropTypes.string,

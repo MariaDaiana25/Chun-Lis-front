@@ -35,6 +35,8 @@ export function useMesaGame({ gameId, playerId }) {
   const [playedSetsLoading, setPlayedSetsLoading] = useState(false);
   const [playedSetsError, setPlayedSetsError] = useState(null);
 
+  const draftPollingBusyRef = useRef(false);
+
   const toggleDraftSelect = useCallback((key) => {
     // normalize to numeric index when possible
     try {
@@ -482,6 +484,87 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }
 
+function showCardPickerModal(hand = []) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText = `
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.8); display: flex; align-items: center;
+      justify-content: center; z-index: 10001;
+    `;
+
+    const modal = document.createElement("div");
+    modal.style.cssText = `
+      background: #2b0a0a; color: white; padding: 22px; border-radius: 12px;
+      border: 2px solid #8b0000; width: min(560px, 92vw); max-height: 80vh;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5); overflow: auto;
+    `;
+
+    const title = document.createElement("h3");
+    title.textContent = "Elegí una carta de tu mano";
+    title.style.cssText = `margin: 0 0 14px 0; color: #f0eade; font-size: 1.3rem;`;
+
+    const grid = document.createElement("div");
+    grid.style.cssText = `
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 10px; margin-bottom: 16px;
+    `;
+
+    const onlyServerCards = (Array.isArray(hand) ? hand : []).filter(c => c?.fromServer);
+
+    if (onlyServerCards.length === 0) {
+      const empty = document.createElement("p");
+      empty.textContent = "No tenés cartas elegibles en la mano.";
+      empty.style.cssText = `opacity: .9`;
+      modal.appendChild(title);
+      modal.appendChild(empty);
+    } else {
+      onlyServerCards.forEach((c, i) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.style.cssText = `
+          display:flex; align-items:center; justify-content:center;
+          padding: 14px; border-radius: 10px; cursor:pointer;
+          border: 1px solid #6b1111; background:#3b0e0e; color:#fff;
+          font-weight:600; transition: transform .07s ease;
+        `;
+        btn.onmouseover = () => (btn.style.transform = "scale(1.02)");
+        btn.onmouseout  = () => (btn.style.transform = "scale(1.00)");
+        btn.onclick = () => {
+          document.body.removeChild(overlay);
+          resolve(String(c.serverId)); // devolvemos el serverId
+        };
+        btn.textContent = String(c.t ?? c.label ?? c.serverId ?? `Carta ${i+1}`);
+        grid.appendChild(btn);
+      });
+
+      modal.appendChild(title);
+      modal.appendChild(grid);
+    }
+
+    const footer = document.createElement("div");
+    footer.style.cssText = `display:flex; justify-content:flex-end; gap:10px;`;
+
+    const cancel = document.createElement("button");
+    cancel.textContent = "Cancelar";
+    cancel.style.cssText = `
+      padding: 10px 16px; background:#6c757d; color:#fff; border:none;
+      border-radius: 8px; cursor:pointer; font-weight:600;
+    `;
+    cancel.onclick = () => { document.body.removeChild(overlay); resolve(null); };
+
+    footer.appendChild(cancel);
+    modal.appendChild(footer);
+    overlay.appendChild(modal);
+    document.body.appendChild(overlay);
+
+    overlay.onclick = (e) => {
+      if (e.target === overlay) { document.body.removeChild(overlay); resolve(null); }
+    };
+  });
+}
+
+
   function showPlaySetModal() {
     return new Promise((resolve) => {
       const overlay = document.createElement("div");
@@ -616,52 +699,70 @@ export function useMesaGame({ gameId, playerId }) {
   // ===============================
   // ➕ Agregar carta a set
   // ===============================
-  async function onAddCardSet({ setId, cardId }) {
-    try {
-      const res = await gameService.AddCartToSet({
-        game_id: gameId,
-        player_id: playerId,
-        card_ids: [cardId],
-        target_set_index: Number(String(setId).split("_")[1]),
-      });
+  async function onAddCardSet({ setId }) {
+  try {
+    if (!setId) throw new Error("No se pudo identificar el set destino.");
 
-      await loadCards();
+    // 1) Elegir carta con modal
+    const chosenCardId = await showCardPickerModal(myHand);
+    if (!chosenCardId) return; // cancelado por el usuario
 
-      setMesaSets((prev) =>
-        prev.map((s) =>
-          s.id === setId || s.set_id === setId
-            ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
-            : s
-        )
+    // 2) Calcular índice de set (global) como venías haciendo
+    let targetIndex = Number(String(setId).split("_")[1]);
+    if (!Number.isFinite(targetIndex)) {
+      const idx = (playedSets ?? []).findIndex(
+        (s, i) => String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
       );
+      if (idx < 0) throw new Error("No se encontró el índice del set destino.");
+      targetIndex = idx;
+    }
 
-      setPlayedSets((prev) =>
-        prev.map((s) =>
-          s.id === setId || s.set_id === setId
-            ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
-            : s
-        )
-      );
+    // 3) Llamar backend (asegurando strings)
+    const res = await gameService.AddCartToSet({
+      game_id: gameId,
+      player_id: playerId,
+      card_ids: [String(chosenCardId)],
+      target_set_index: targetIndex,
+    });
 
-      setPlayedSetsGrouped((prev) =>
-        groupByPlayer(
-          prev.flatMap(([, sets]) =>
-            sets.map((s) =>
-              s.id === setId || s.set_id === setId
-                ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
-                : s
-            )
+    // 4) Refrescar mano y estados (igual que antes)
+    await loadCards();
+
+    setMesaSets((prev) =>
+      prev.map((s, i) =>
+        String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+          ? { ...s, cards: [...(s.cards || []), { t: chosenCardId }] }
+          : s
+      )
+    );
+
+    setPlayedSets((prev) =>
+      prev.map((s, i) =>
+        String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+          ? { ...s, cards: [...(s.cards || []), { t: chosenCardId }] }
+          : s
+      )
+    );
+
+    setPlayedSetsGrouped((prev) =>
+      groupByPlayer(
+        prev.flatMap(([, sets]) =>
+          sets.map((s, i) =>
+            String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+              ? { ...s, cards: [...(s.cards || []), { t: chosenCardId }] }
+              : s
           )
         )
-      );
+      )
+    );
 
-      console.log("✅ Sets actualizados:", res);
-      return res;
-    } catch (err) {
-      console.error("Error al agregar carta al set :", err);
-      alert(`Error: ${err.message || "No se pudo agregar la carta."}`);
-    }
+    return res;
+  } catch (err) {
+    console.error("Error al agregar carta al set :", err);
+    setError(err.message || "No se pudo agregar la carta al set.");
   }
+}
+
 
   // ===============================
   // 🔁 Inicialización
@@ -719,6 +820,37 @@ export function useMesaGame({ gameId, playerId }) {
     refreshPlayedSets();
     return () => clearInterval(id);
   }, [gameId, playerId, refreshPlayedSets]);
+
+  const DRAFT_POLL_MS = 5000; // 3s
+
+useEffect(() => {
+  if (!gameId || finished) return;
+
+  let cancelled = false;
+
+  const tick = async () => {
+    if (cancelled) return;
+    if (draftPollingBusyRef.current) return;      // evita superposición
+    draftPollingBusyRef.current = true;
+    try {
+      await loadDraftCards();                     // ya tenés esta función
+    } catch (e) {
+      // opcional: log
+    } finally {
+      draftPollingBusyRef.current = false;
+    }
+  };
+
+  // primera carga inmediata + intervalo
+  tick();
+  const id = setInterval(tick, DRAFT_POLL_MS);
+
+  return () => {
+    cancelled = true;
+    clearInterval(id);
+  };
+}, [gameId, finished, loadDraftCards]);
+
 
   // ===============================
   // ⏭️ Fin de turno
