@@ -13,7 +13,7 @@ export function useMesaGame({ gameId, playerId }) {
   const [remainingDeck, setRemainingDeck] = useState(null);
   const [finished, setFinished] = useState(false);
   const [winner, setWinner] = useState(null);
-  const [mySecrets, setMySecrets] = useState([]); // secretos del jugador
+  const [mySecrets, setMySecrets] = useState([]);
 
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
@@ -26,16 +26,20 @@ export function useMesaGame({ gameId, playerId }) {
   const [draftError, setDraftError] = useState(null);
   const [draftSelected, setDraftSelected] = useState([]);
 
+  const [mesaSets, setMesaSets] = useState([]);
+  const [showTurnEnded, setShowTurnEnded] = useState(false);
+
+  // Sets jugados
+  const [playedSets, setPlayedSets] = useState([]);
+  const [playedSetsGrouped, setPlayedSetsGrouped] = useState([]);
+  const [playedSetsLoading, setPlayedSetsLoading] = useState(false);
+  const [playedSetsError, setPlayedSetsError] = useState(null);
+
   const toggleDraftSelect = useCallback((key) => {
     setDraftSelected((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
     );
   }, []);
-
-  const [mesaSets, setMesaSets] = useState([]);
-
-
-  const [showTurnEnded, setShowTurnEnded] = useState(false);
 
   const isMyTurn =
     currentPlayerId != null &&
@@ -77,70 +81,47 @@ export function useMesaGame({ gameId, playerId }) {
   }
 
   // ===============================
-  // 🔐 Secrets (multi-endpoint + fallback)
+  // 🔐 Secrets
   // ===============================
-  function secretsLSKey(gameId, playerId) {
-    return `secrets_${gameId}_${playerId}`;
-  }
-
-  async function fetchSecretsBestEffort(gameId, playerId) {
-    const base = API_CONFIG.BASE_URL;
-    const paths = [
-      `/game/${encodeURIComponent(gameId)}/secrets?player_id=${playerId}`,
-      `/game/${encodeURIComponent(gameId)}/secretos?player_id=${playerId}`,
-      `/game/${encodeURIComponent(gameId)}/secrets/${playerId}`,
-      `/game/${encodeURIComponent(gameId)}/player/${playerId}/secrets`,
-    ];
-
-    for (const p of paths) {
-      try {
-        const res = await fetch(base + p, {
-          headers: { "X-Player-Id": String(playerId) },
-        });
-        if (!res.ok) {
-          if (res.status !== 404) throw new Error(`${res.status} ${res.statusText}`);
-          continue;
-        }
-        const data = await res.json().catch(() => null);
-        const arr = Array.isArray(data) ? data : (data?.secrets ?? null);
-        if (Array.isArray(arr)) return arr;
-      } catch (e) {
-        if (e?.message && !/404/.test(e.message)) throw e;
-      }
-    }
-    return null;
-  }
-
-  async function loadSecrets() {
-    if (!gameId || !Number.isFinite(playerId)) return;
+  const loadSecrets = useCallback(async () => {
+    if (!gameId || Number.isNaN(Number(playerId))) return;
     try {
       const url = `/game/${encodeURIComponent(gameId)}/secretos?player_id=${playerId}`;
-      console.log("[loadSecrets] GET", url); // para verificar la ruta
       const data = await api(url, { method: "GET", playerId });
-
-      // Acepta { secrets: [...] } o directamente [...]
-      const arr = Array.isArray(data?.secrets) ? data.secrets
-        : Array.isArray(data) ? data
-          : [];
+      const arr = Array.isArray(data?.secrets) ? data.secrets : Array.isArray(data) ? data : [];
       setMySecrets(arr);
-    } catch (e) {
-      console.error("Error cargando secrets:", e);
+    } catch {
       setMySecrets(["S1", "S2", "S3"]); // fallback visual
     }
-  }
+  }, [gameId, playerId]);
 
   // ===============================
   // ⚙️ Lógica de cartas / turnos
   // ===============================
-  const setDeckRemainingLS = useCallback((id, remaining) => {
-    setRemainingDeck(remaining);
-    localStorage.setItem(`deck_remaining_${id}`, String(remaining));
-    window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
-    if (typeof remaining === "number" && remaining <= 0) {
-      setFinished(true);
-      finishGameSafe().catch(() => { });
+  const finishGameSafe = useCallback(async () => {
+    try {
+      const res = await api(`/game/${encodeURIComponent(gameId)}/finish-game`, {
+        method: "POST",
+        playerId,
+      });
+      setWinner(res?.winner || null);
+    } catch {
+      /* noop */
     }
-  }, []);
+  }, [gameId, playerId]);
+
+  const setDeckRemainingLS = useCallback(
+    (id, remaining) => {
+      setRemainingDeck(remaining);
+      localStorage.setItem(`deck_remaining_${id}`, String(remaining));
+      window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
+      if (typeof remaining === "number" && remaining <= 0) {
+        setFinished(true);
+        finishGameSafe().catch(() => {});
+      }
+    },
+    [finishGameSafe]
+  );
 
   function clearDeckRemainingLS(id) {
     setRemainingDeck(null);
@@ -149,7 +130,7 @@ export function useMesaGame({ gameId, playerId }) {
     localStorage.removeItem(`deck_remaining_${id}`);
   }
 
-  async function ensureGameStarted() {
+  const ensureGameStarted = useCallback(async () => {
     if (!gameId) return;
     const flagKey = `game_started_${gameId}`;
     if (localStorage.getItem(flagKey) === "true") return;
@@ -162,26 +143,30 @@ export function useMesaGame({ gameId, playerId }) {
         localStorage.setItem(flagKey, "true");
       }
     }
-  }
+  }, [gameId, playerId]);
 
-  async function refreshTurnInfo() {
+  const refreshTurnInfo = useCallback(async () => {
     if (!gameId) return;
     try {
       const info = await api(`/game/${encodeURIComponent(gameId)}/turns`, { playerId });
       setCurrentPlayerId(info.current_player_id);
       setCurrentPlayerName(info.current_player_name);
-    } catch { }
-  }
+    } catch {
+      /* noop */
+    }
+  }, [gameId, playerId]);
 
-  async function refreshDecksCount() {
+  const refreshDecksCount = useCallback(async () => {
     if (!gameId) return;
     try {
       const d = await api(`/game/${encodeURIComponent(gameId)}/decks`, { playerId });
       setDeckRemainingLS(gameId, d.regular_deck_count);
-    } catch { }
-  }
+    } catch {
+      /* noop */
+    }
+  }, [gameId, playerId, setDeckRemainingLS]);
 
-  async function loadCards() {
+  const loadCards = useCallback(async () => {
     if (!gameId) return 0;
     setLoading(true);
     setError("");
@@ -197,65 +182,51 @@ export function useMesaGame({ gameId, playerId }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, [gameId, playerId]);
 
-  async function autoReponer() {
-    if (!gameId || finished) return;
-    let safety = 20;
-    let len = myHand.length;
-    while (safety-- > 0 && len < HAND_TARGET && !finished) {
-      try {
-        await ensureGameStarted();
-      } catch { }
-      const res = await cardService.drawFromDeck({ gameId, playerId });
-      const normalized = normalizeCards(res?.player_hand).slice(0, HAND_TARGET);
-      setMyHand(normalized);
-      len = normalized.length;
-      if (typeof res?.remaining_deck === "number") setDeckRemainingLS(gameId, res.remaining_deck);
-      if (len >= HAND_TARGET) break;
-    }
-  }
+  const autoReponer = useCallback(
+    async (startingLen = 0) => {
+      if (!gameId || finished) return;
+      let safety = 20;
+      let len = startingLen;
+      while (safety-- > 0 && len < HAND_TARGET && !finished) {
+        try {
+          await ensureGameStarted();
+        } catch {
+          /* noop */
+        }
+        const res = await cardService.drawFromDeck({ gameId, playerId });
+        const normalized = normalizeCards(res?.player_hand).slice(0, HAND_TARGET);
+        setMyHand(normalized);
+        len = normalized.length;
+        if (typeof res?.remaining_deck === "number") setDeckRemainingLS(gameId, res.remaining_deck);
+        if (len >= HAND_TARGET) break;
+      }
+    },
+    [gameId, playerId, finished, ensureGameStarted, setDeckRemainingLS]
+  );
 
-
-
-
-  async function loadDraftCards() {
-    if (!gameId || !Number.isFinite(playerId) || finished) return;
+  const loadDraftCards = useCallback(async () => {
+    if (!gameId || Number.isNaN(Number(playerId)) || finished) return;
     setDraftLoading(true);
     setDraftError(null);
 
     try {
       const url = `/game/get-deck-top?game_id=${encodeURIComponent(gameId)}&player_id=${playerId}`;
-      console.log("[loadDraftCards] GET", url);
       const data = await api(url, { method: "GET", playerId });
-      console.log("[draft API] data crudo:", data);
-
-      // data.top_cards debería venir con las 3 cartas del tope
       if (Array.isArray(data?.top_cards) && data.top_cards.length > 0) {
-        const normalizedDraftCards = normalizeCards(data?.top_cards || []);
-        setDraftCards(normalizedDraftCards);
+        setDraftCards(normalizeCards(data.top_cards));
       } else {
         setDraftError("No se recibieron cartas del draft (top_cards vacío).");
         setDraftCards([]);
       }
-    } catch (e) {
-      console.error("Error cargando cartas del draft:", e);
+    } catch {
       setDraftError("No se pudieron cargar las cartas del draft.");
       setDraftCards([]);
     } finally {
       setDraftLoading(false);
     }
-  }
-
-  async function finishGameSafe() {
-    try {
-      const res = await api(`/game/${encodeURIComponent(gameId)}/finish-game`, {
-        method: "POST",
-        playerId,
-      });
-      setWinner(res?.winner || null);
-    } catch { }
-  }
+  }, [gameId, playerId, finished]);
 
   async function onReponer() {
     if (finished) return setError("Partida finalizada.");
@@ -316,6 +287,7 @@ export function useMesaGame({ gameId, playerId }) {
       await loadCards();
       await refreshTurnInfo();
       await refreshDecksCount();
+
       setMesaSets((prev) => [
         ...prev,
         {
@@ -323,99 +295,155 @@ export function useMesaGame({ gameId, playerId }) {
           playerName: currentPlayerName,
           cards: normalizeCards(selectedCards),
         },
-      ])
+      ]);
+
       await refreshPlayedSets();
-    } catch (error) {
-      console.error("❌ Error al jugar set:", error);
-      setError(error?.message || "Error al jugar set.");
+    } catch (err) {
+      console.error("❌ Error al jugar set:", err);
+      setError(err?.message || "Error al jugar set.");
     }
   }
 
-  async function onEndTurn() {
+  async function onStealSet(targetPlayerId, setIndex) {
     if (finished) return setError("Partida finalizada.");
-    if (!isMyTurn) return setError("No es tu turno.");
+    if (!isMyTurn) return setError("No es tu turno para robar sets.");
+
     setLoading(true);
     setError("");
     try {
-      await gameService.endTurn({ gameId, playerId });
-      setShowTurnEnded(true);
-      setTimeout(() => setShowTurnEnded(false), 2500);
+      const response = await gameService.stealSet({
+        game_id: gameId,
+        player_id: playerId,
+        target_player_id: targetPlayerId,
+        set_index: setIndex,
+      });
+
+      console.log("✅ Set robado correctamente:", response);
+
+      await showPlaySetModal(); // no necesitamos su valor en este flujo
+
+      if (response.played_sets) {
+        setPlayedSets(response.played_sets);
+        setPlayedSetsGrouped(groupByPlayer(response.played_sets));
+      }
+      if (response.player_hand) {
+        setMyHand(normalizeCards(response.player_hand).slice(0, HAND_TARGET));
+      }
+
       await refreshTurnInfo();
-    } catch (e) {
-      setError(e?.message || String(e));
+      await refreshDecksCount();
+
+      return response;
+    } catch (err) {
+      console.error("❌ Error al robar set:", err);
+      setError(err?.message || "Error al robar set.");
+      throw err;
     } finally {
       setLoading(false);
     }
   }
-  async function onAddCardSet({ setId, cardId }) {
-    try {
-      ``
-      const res = await gameService.AddCartToSet({
-        game_id: gameId,
-        player_id: playerId,
-        card_ids: [cardId],
-        target_set_index: Number(setId.split("_")[1]),
-      });
 
-      await loadCards();
+  function showPlaySetModal() {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.style.cssText = `
+        position: fixed; inset: 0; width: 100%; height: 100%;
+        background: rgba(0,0,0,0.8); display: flex; align-items: center;
+        justify-content: center; z-index: 10000;
+      `;
 
-      setMesaSets(prev =>
-        prev.map(s =>
-          s.id === setId || s.set_id === setId
-            ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
-            : s
-        )
-      );
+      const modal = document.createElement("div");
+      modal.style.cssText = `
+        background: #2b0a0a; color: white; padding: 30px; border-radius: 12px;
+        border: 2px solid #8b0000; max-width: 500px; text-align: center;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      `;
 
-      setPlayedSets(prev =>
-        prev.map(s =>
-          s.id === setId || s.set_id === setId
-            ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
-            : s
-        )
-      );
+      const title = document.createElement("h3");
+      title.textContent = "Set Robado Exitosamente";
+      title.style.cssText = `margin: 0 0 16px 0; color: #f0eade; font-size: 1.5rem;`;
 
-      setPlayedSetsGrouped(prev => groupByPlayer(
-        prev.flatMap(([player, sets]) =>
-          sets.map(s =>
-            s.id === setId || s.set_id === setId
-              ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
-              : s
-          )
-        )
-      ));
+      const message = document.createElement("p");
+      message.textContent = "¿Quieres jugar este set inmediatamente o agregarlo a tu lista de sets?";
+      message.style.cssText = `margin: 0 0 24px 0; line-height: 1.5; font-size: 1.1rem;`;
 
-      console.log("✅ Sets actualizados:", res);
-      return res;
-    } catch (err) {
-      console.error("Error al agregar carta al set :", err);
-      alert(`Error: ${err.message || "No se pudo agregar la carta."}`);
-    }
+      const buttonContainer = document.createElement("div");
+      buttonContainer.style.cssText = `display: flex; gap: 16px; justify-content: center;`;
+
+      const playButton = document.createElement("button");
+      playButton.textContent = "Jugar Inmediatamente";
+      playButton.style.cssText = `
+        padding: 12px 24px; background: #28a745; color: white; border: none;
+        border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 1rem; transition: all .2s;
+      `;
+      playButton.onmouseover = () => (playButton.style.background = "#218838");
+      playButton.onmouseout = () => (playButton.style.background = "#28a745");
+      playButton.onclick = () => {
+        document.body.removeChild(overlay);
+        resolve(true);
+      };
+
+      const addButton = document.createElement("button");
+      addButton.textContent = "Agregar a Mi Lista";
+      addButton.style.cssText = `
+        padding: 12px 24px; background: #6c757d; color: white; border: none;
+        border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 1rem; transition: all .2s;
+      `;
+      addButton.onmouseover = () => (addButton.style.background = "#5a6268");
+      addButton.onmouseout = () => (addButton.style.background = "#6c757d");
+      addButton.onclick = () => {
+        document.body.removeChild(overlay);
+        resolve(false);
+      };
+
+      buttonContainer.appendChild(playButton);
+      buttonContainer.appendChild(addButton);
+      modal.appendChild(title);
+      modal.appendChild(message);
+      modal.appendChild(buttonContainer);
+      overlay.appendChild(modal);
+      document.body.appendChild(overlay);
+
+      overlay.onclick = (e) => {
+        if (e.target === overlay) {
+          document.body.removeChild(overlay);
+          resolve(false);
+        }
+      };
+    });
   }
-  // Sets jugados
-  const [playedSets, setPlayedSets] = useState([]);
-  const [playedSetsGrouped, setPlayedSetsGrouped] = useState([]);
-  const [playedSetsLoading, setPlayedSetsLoading] = useState(false);
-  const [playedSetsError, setPlayedSetsError] = useState(null);
 
+  // ===============================
+  // 🧮 groupByPlayer
+  // ===============================
   function groupByPlayer(list) {
     const rows = (list ?? []).map((s, i) => ({
       id: s.id ?? s.set_id ?? `set_${i}`,
       playerName: s.player_name ?? s.playerName ?? s.player ?? `Jugador ${s.player_id ?? "?"}`,
+      player_id: s.player_id,
       createdAt: s.created_at ?? s.timestamp ?? null,
       cards: Array.isArray(s.cards ?? s.cartas) ? (s.cards ?? s.cartas) : [],
+      stolen: s.stolen || false,
+      stolen_from_name: s.stolen_from_name || null,
+      stolen_by_name: s.stolen_by_name || null,
+      stolen_from_me: s.stolen_from_me || false,
+      is_stolen_notification: s.is_stolen_notification || false,
+      stolen_at: s.stolen_at || null,
     }));
+
     const byPlayer = new Map();
     for (const r of rows) {
       const k = r.playerName || "Jugador";
       if (!byPlayer.has(k)) byPlayer.set(k, []);
       byPlayer.get(k).push(r);
     }
-    // orden alfabético por nombre
-    return [...byPlayer.entries()].sort(([a], [b]) => String(a).localeCompare(String(b), "es"));
+    return Array.from(byPlayer.entries());
   }
 
-  async function refreshPlayedSets() {
+  // ===============================
+  // 🔄 Cargar sets jugados (memo)
+  // ===============================
+  const refreshPlayedSets = useCallback(async () => {
     if (!gameId) return;
     setPlayedSetsLoading(true);
     setPlayedSetsError(null);
@@ -427,22 +455,15 @@ export function useMesaGame({ gameId, playerId }) {
       const parsed = text ? JSON.parse(text) : [];
       if (!res.ok) throw new Error(parsed?.detail || `${res.status} ${res.statusText}`);
 
-      // Acepta array directo o { played_sets: [...] }
       const arr = Array.isArray(parsed)
         ? parsed
         : Array.isArray(parsed?.played_sets)
-          ? parsed.played_sets
-          : [];
+        ? parsed.played_sets
+        : [];
 
       setPlayedSets(arr);
       setPlayedSetsGrouped(groupByPlayer(arr));
-      // Normaliza las cartas de cada set antes de pasarlas a mesaSets
-      setMesaSets(
-        arr.map(set => ({
-          ...set,
-          cards: normalizeCards(set.cards)
-        }))
-      );
+      setMesaSets(arr.map((set) => ({ ...set, cards: normalizeCards(set.cards) })));
     } catch (e) {
       setPlayedSets([]);
       setPlayedSetsGrouped([]);
@@ -451,8 +472,57 @@ export function useMesaGame({ gameId, playerId }) {
     } finally {
       setPlayedSetsLoading(false);
     }
-  }
+  }, [gameId, playerId]);
 
+  // ===============================
+  // ➕ Agregar carta a set
+  // ===============================
+  async function onAddCardSet({ setId, cardId }) {
+    try {
+      const res = await gameService.AddCartToSet({
+        game_id: gameId,
+        player_id: playerId,
+        card_ids: [cardId],
+        target_set_index: Number(String(setId).split("_")[1]),
+      });
+
+      await loadCards();
+
+      setMesaSets((prev) =>
+        prev.map((s) =>
+          s.id === setId || s.set_id === setId
+            ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
+            : s
+        )
+      );
+
+      setPlayedSets((prev) =>
+        prev.map((s) =>
+          s.id === setId || s.set_id === setId
+            ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
+            : s
+        )
+      );
+
+      setPlayedSetsGrouped((prev) =>
+        groupByPlayer(
+          prev.flatMap(([, sets]) =>
+            sets.map((s) =>
+              s.id === setId || s.set_id === setId
+                ? { ...s, cards: [...(s.cards || []), { t: cardId }] }
+                : s
+            )
+          )
+        )
+      );
+
+      console.log("✅ Sets actualizados:", res);
+      return res;
+    } catch (err) {
+      console.error("Error al agregar carta al set :", err);
+      alert(`Error: ${err.message || "No se pudo agregar la carta."}`);
+    }
+  }
 
   // ===============================
   // 🔁 Inicialización
@@ -470,17 +540,27 @@ export function useMesaGame({ gameId, playerId }) {
       }
       await ensureGameStarted();
       const count = await loadCards();
-      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) await autoReponer();
+      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) await autoReponer(count);
       await refreshTurnInfo();
       await refreshDecksCount();
       await loadDraftCards();
       await loadSecrets();
       await refreshPlayedSets();
-
     })();
 
     return () => clearDeckRemainingLS(gameId);
-  }, [gameId, playerId]);
+  }, [
+    gameId,
+    playerId,
+    ensureGameStarted,
+    loadCards,
+    autoReponer,
+    refreshTurnInfo,
+    refreshDecksCount,
+    loadDraftCards,
+    loadSecrets,
+    refreshPlayedSets,
+  ]);
 
   useEffect(() => {
     if (!gameId) return;
@@ -489,20 +569,37 @@ export function useMesaGame({ gameId, playerId }) {
       refreshDecksCount();
     }, POLL_MS);
     return () => clearInterval(id);
-  }, [gameId, playerId]);
+  }, [gameId, playerId, refreshTurnInfo, refreshDecksCount]);
 
   useEffect(() => {
     if (!gameId) return;
-
     const SETS_POLL_MS = 5000;
-
     const id = setInterval(() => {
       refreshPlayedSets();
     }, SETS_POLL_MS);
     refreshPlayedSets();
-
     return () => clearInterval(id);
-  }, [gameId, playerId]);
+  }, [gameId, playerId, refreshPlayedSets]);
+
+  // ===============================
+  // ⏭️ Fin de turno
+  // ===============================
+  async function onEndTurn() {
+    if (finished) return setError("Partida finalizada.");
+    if (!isMyTurn) return setError("No es tu turno.");
+    setLoading(true);
+    setError("");
+    try {
+      await gameService.endTurn({ gameId, playerId });
+      setShowTurnEnded(true);
+      setTimeout(() => setShowTurnEnded(false), 2500);
+      await refreshTurnInfo();
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   // ===============================
   // 📤 Return del hook
@@ -531,7 +628,16 @@ export function useMesaGame({ gameId, playerId }) {
       playedSetsLoading,
       playedSetsError,
     },
-    actions: { onReponer, onDescartar, onJugarSet, onEndTurn, toggleDraftSelect, refreshPlayedSets, onAddCardSet },
+    actions: {
+      onReponer,
+      onDescartar,
+      onJugarSet,
+      onStealSet,
+      onEndTurn,
+      toggleDraftSelect,
+      refreshPlayedSets,
+      onAddCardSet,
+    },
     helpers: { HAND_TARGET },
   };
 }
