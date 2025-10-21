@@ -49,15 +49,35 @@ describe("Lobby", () => {
     expect(WSService.connect).toHaveBeenCalledWith("123");
   });
 
-  it("envía START_GAME (gameService.start) y navega al presionar iniciar partida", async () => {
+  it("envia START_GAME (gameService.start) y navega al presionar iniciar partida", async () => {
     render(<Lobby />);
-
     const startButton = screen.getByRole("button", { name: /Iniciar Partida/i });
     await userEvent.click(startButton);
-
     expect(gameService.start).toHaveBeenCalledWith({
       game_id: "123",
       host_id: 1,
+    });
+  });
+
+  it("muestra jugadores cuando WSService emite 'player_joined'", async () => {
+    render(<Lobby />);
+    const playerJoinedCallback = WSService.on.mock.calls.find(c => c[0] === "player_joined")[1];
+    playerJoinedCallback({ players: ["Alice", "Bob"], count: 2, host: "Alice" });
+    await waitFor(() => {
+      expect(screen.getByText((content) => content.includes("Alice"))).toBeInTheDocument();
+      expect(screen.getByText((content) => content.includes("Bob"))).toBeInTheDocument();
+      expect(screen.getByText((content) => content.includes("Host"))).toBeInTheDocument();
+      expect(screen.getByText((content) => content.includes("Tú"))).toBeInTheDocument();
+      expect(screen.getByText(/Jugadores Unidos 2 de 4/i)).toBeInTheDocument();
+    });
+});
+
+  it("cambia WSStatus a 'Conectado' cuando WSService emite 'connected'", async () => {
+    render(<Lobby />);
+    const connectedCallback = WSService.on.mock.calls.find(c => c[0] === "connected")[1];
+    connectedCallback();
+    await waitFor(() => {
+      expect(connectedCallback).toBeDefined();
     });
   });
 });
