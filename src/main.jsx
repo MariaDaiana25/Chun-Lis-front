@@ -19,8 +19,7 @@ createRoot(document.getElementById("root")).render(
         <Route path="/listarpartida" element={<ListPartida />} />
         <Route path="/partida" element={<FormPartida />} />
         <Route path="/lobby/:gameId" element={<Lobby />} />
-        <Route path="/mesa" element={<Mesa/>} />
-
+        <Route path="/mesa/:gameId" element={<Mesa/>} />
       </Routes>
     </BrowserRouter>
   </React.StrictMode>

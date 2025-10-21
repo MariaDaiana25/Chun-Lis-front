@@ -38,7 +38,7 @@ const createHttpService = () => {
   };
 
   // FUNCIÓN CORREGIDA: Ahora envía player_id en lugar de player_name
-  const joinGame = async (gameId, playerName) => {
+  const joinGame = async (gameId) => {
     // CAMBIO CRÍTICO: Usar player_id del localStorage en lugar de player_name
     const playerId = localStorage.getItem("player_id");
     

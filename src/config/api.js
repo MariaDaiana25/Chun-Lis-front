@@ -1,4 +1,3 @@
-// Configuración centralizada del API
 const API_CONFIG = {
   BASE_URL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
   ENDPOINTS: {
@@ -11,6 +10,9 @@ const API_CONFIG = {
       LIST: "/game/list-games",
       START: "/game/start-game/{game_id}",   // ← usa {game_id}
       END_TURN: "/game/end-turn",
+      SETS: (gameId) => `/game/${gameId}/sets`,
+      PLAY_SET: (game_id) => `/game/${game_id}/play/set`,
+      ADD_TO_SET: (game_id) => `/game/${game_id}/play/ariadne`,
     },
     HAND: {
       GET: "/game/{game_id}/players/{player_id}/cards",

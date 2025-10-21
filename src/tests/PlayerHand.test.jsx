@@ -1,73 +1,39 @@
-import { describe, it, expect, vi } from "vitest";
+// src/tests/PlayerHand.test.jsx
+import { vi, describe, it, beforeEach, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import PlayerHand from "../components/PlayerHand.jsx";
+import React from "react";
 
-describe("PlayerHand", () => {
-  const hand = [
-    { id: "c1", t: "C1" },
-    { id: "c2", t: "C2" },
-  ];
+// Mocks virtuales (por si el bundler no resuelve assets en test)
+vi.mock("../../assets/cards/06-secret_back.png", () => ({ default: "back.png" }), { virtual: true });
+vi.mock("../../assets/cards/03-secret_murderer.png", () => ({ default: "murderer.png" }), { virtual: true });
+vi.mock("../../assets/cards/04-secret_accomplice.png", () => ({ default: "accomplice.png" }), { virtual: true });
 
-  it("renderiza cartas de la mano y secretos", () => {
-    render(<PlayerHand hand={hand} secrets={["S1", "S2", "S3"]} />);
-    expect(screen.getByText("C1")).toBeInTheDocument();
-    expect(screen.getByText("C2")).toBeInTheDocument();
-    expect(screen.getByText("S1")).toBeInTheDocument();
-    expect(screen.getByText("S2")).toBeInTheDocument();
-    expect(screen.getByText("S3")).toBeInTheDocument();
+import PlayerHand from "../components/mesa/PlayerHand.jsx";
+
+beforeEach(() => vi.restoreAllMocks());
+
+describe("PlayerHand WebSocket secrets integration", () => {
+  it("muestra murderer.png cuando es 'You're the Murderer!!'", () => {
+    render(<PlayerHand secrets={["You're the Murderer!!"]} isMyTurn={true} showOwnSecrets={true} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(murderer\.png|03-secret_murderer\.png)$/i);
   });
 
-  it("llama a onToggle al clickear una carta", async () => {
-    const onToggle = vi.fn();
-    render(<PlayerHand hand={hand} onToggle={onToggle} />);
-    await userEvent.click(screen.getByText("C1"));
-    expect(onToggle).toHaveBeenCalledWith("c1");
+  it("muestra back.png si NO es el turno", () => {
+    render(<PlayerHand secrets={["You're the Murderer!!"]} isMyTurn={false} showOwnSecrets={false} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(back\.png|06-secret_back\.png)$/i);
   });
 
-  it("habilita/deshabilita botones según props", async () => {
-    const onDescartar = vi.fn();
-    const onReponer = vi.fn();
-
-    // Sin seleccionadas ni necesidad de reponer
-    const { rerender } = render(
-      <PlayerHand
-        hand={hand}
-        selectedIds={[]}
-        needToFull={0}
-        onDescartar={onDescartar}
-        onReponer={onReponer}
-      />
-    );
-
-    expect(screen.getByRole("button", { name: /Descartar/i })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Reponer/i })).toBeDisabled();
-
-    // Con seleccionadas y necesidad de reponer
-    rerender(
-      <PlayerHand
-        hand={hand}
-        selectedIds={["c1"]}
-        needToFull={2}
-        onDescartar={onDescartar}
-        onReponer={onReponer}
-      />
-    );
-
-    expect(screen.getByRole("button", { name: /Descartar \(1\)/i })).toBeEnabled();
-    expect(screen.getByRole("button", { name: /Reponer \(\+2\)/i })).toBeEnabled();
-
-    await userEvent.click(screen.getByRole("button", { name: /Descartar/i }));
-    await userEvent.click(screen.getByRole("button", { name: /Reponer/i }));
-    expect(onDescartar).toHaveBeenCalledTimes(1);
-    expect(onReponer).toHaveBeenCalledTimes(1);
+  it("muestra accomplice.png cuando es 'You're the Accomplice!'", () => {
+    render(<PlayerHand secrets={["You're the Accomplice!"]} isMyTurn={true} showOwnSecrets={true} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(accomplice\.png|04-secret_accomplice\.png)$/i);
   });
 
-  it("muestra loading y error", () => {
-    const { rerender } = render(<PlayerHand loading errorText="" />);
-    expect(screen.getByText(/Cargando/i)).toBeInTheDocument();
-
-    rerender(<PlayerHand loading={false} errorText="Ups!" />);
-    expect(screen.getByText("Ups!")).toBeInTheDocument();
+  it("muestra back.png para 'Secret' genérico", () => {
+    render(<PlayerHand secrets={["Secret"]} isMyTurn={true} showOwnSecrets={true} />);
+    const img = screen.getByAltText(/Secreto 1/i);
+    expect(img.getAttribute("src")).toMatch(/(?:^|\/)(back\.png|06-secret_back\.png)$/i);
   });
 });

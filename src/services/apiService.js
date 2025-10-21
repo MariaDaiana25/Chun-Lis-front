@@ -21,6 +21,11 @@ async function makeRequest(endpoint, options = {}) {
   };
 
   try {
+    // Solo mostrar logs para peticiones que no sean start-game
+    if (!endpoint.includes('/start-game/')) {
+      console.log("🌐 Haciendo petición a:", url);
+    }
+    
     const response = await fetch(url, finalOptions);
 
     if (!response.ok) {
@@ -30,9 +35,15 @@ async function makeRequest(endpoint, options = {}) {
         const ct = response.headers.get('content-type');
         if (ct && ct.includes('application/json')) {
           errorData = await response.json();
+          // CAMBIADO: Solo mostrar si no es el error conocido de "partida ya comenzada"
+          if (!errorData?.detail?.includes("ya ha comenzado")) {
+            console.error("❌ Error detallado del servidor:", errorData);
+          }
           errorMessage = errorData.detail || errorData.message || errorMessage;
         } else {
-          errorMessage = (await response.text()) || errorMessage;
+          const textError = await response.text();
+          console.error("❌ Error texto del servidor:", textError);
+          errorMessage = textError || errorMessage;
         }
       } catch {}
       throw new ApiError(errorMessage, response.status, errorData);
@@ -43,7 +54,11 @@ async function makeRequest(endpoint, options = {}) {
     return await response.text();
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(`Error de conexión: ${error.message}`, 0, { originalError: error });
+    // Normalize network/unknown errors to ApiError with status 0
+    const apiErr = new ApiError(`Error de conexión: ${error.message}`, 0, { originalError: error });
+    // If the original error had a status, forward it
+    if (error?.status) apiErr.status = error.status;
+    throw apiErr;
   }
 }
 
@@ -69,24 +84,122 @@ export const gameService = {
 
   // POST /game/start-game/{game_id}  body: { host_id }
   async start({ game_id, host_id }) {
-    const templ = API_CONFIG.ENDPOINTS.GAME.START; // '/game/start-game/{game_id}'
-    const path = templ.replace('{game_id}', encodeURIComponent(String(game_id)));
-    return makeRequest(path, {
-      method: 'POST',
-      body: { host_id: Number(host_id) }, // ← requerido por tu back
-    });
+    console.log("🚀 Enviando datos para iniciar partida:");
+    console.log("  - game_id:", game_id);
+    console.log("  - host_id:", host_id, "tipo:", typeof host_id);
+    
+    const bodyData = { host_id: Number(host_id) };
+    console.log("📦 Body que se enviará:", bodyData);
+    
+    try {
+      const response = await makeRequest(`/game/start-game/${game_id}`, {
+        method: 'POST',
+        body: bodyData,
+      });
+      
+      console.log("✅ Respuesta del servidor:", response);
+      return response;
+    } catch (error) {
+      // MEJORADO: Manejo más robusto para "partida ya comenzada"
+      const errorMessage = error?.message || "";
+      const errorDetail = error?.data?.detail || "";
+      const errorStatus = error?.status;
+      
+      console.log("🔍 Verificando tipo de error:");
+      console.log("  - message:", errorMessage);
+      console.log("  - detail:", errorDetail);
+      console.log("  - status:", errorStatus);
+      
+      const isGameAlreadyStarted = 
+        errorMessage.toLowerCase().includes("ya ha comenzado") ||
+        errorDetail.toLowerCase().includes("ya ha comenzado") ||
+        errorMessage.includes("La partida ya ha comenzado") ||
+        errorDetail.includes("La partida ya ha comenzado") ||
+        (errorStatus === 400 && errorDetail.toLowerCase().includes("comenzado"));
+      
+      if (isGameAlreadyStarted) {
+        console.log("✅ Partida ya iniciada (manejado silenciosamente en apiService)");
+        // Crear un error especial que identifique esta situación
+        const gameStartedError = new Error("GAME_ALREADY_STARTED");
+        gameStartedError.status = error.status;
+        gameStartedError.data = error.data;
+        gameStartedError.originalMessage = error.message;
+        throw gameStartedError;
+      }
+      
+      // Solo mostrar errores para casos reales
+      console.error("❌ Error completo:", error);
+      console.error("❌ Error message:", error.message);
+      console.error("❌ Error status:", error.status);
+      console.error("❌ Error data:", error.data);
+      throw error;
+    }
   },
 
   async endTurn({ gameId, playerId }) {
-    return makeRequest(`/partidas/${gameId}/jugadores/${playerId}/terminar-turno`, {
+    return makeRequest('/game/end-turn', {
       method: "POST",
+      body: { 
+        game_id: String(gameId), 
+        player_id: Number(playerId) 
+      }
     });
   },
 
   async getTurn(gameId) {
-  return makeRequest(`/game/${gameId}/turns`, { method: 'GET' });
-}
+    return makeRequest(`/game/${gameId}/turns`, { method: 'GET' });
+  },
 
+  async playSet({ game_id, player_id, card_ids, target_set_index = null }) {
+  return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
+    method: "POST",
+    body: { player_id, card_ids, target_set_index },
+  });
+  },
+
+  async stealSet({ game_id, player_id, target_player_id, set_index }) {
+    return makeRequest(`/game/${game_id}/sets/steal`, {
+      method: "POST",
+      body: { player_id, target_player_id, set_index },
+    });
+  },
+
+    async getSets({ gameId, playerId }) {
+    const res = await fetch(`${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.GAME.SETS(gameId)}`, {
+      headers: { "X-Player-Id": playerId != null ? String(playerId) : "" },
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : [];
+    if (!res.ok) {
+      throw new Error(data?.detail || `${res.status} ${res.statusText}`);
+    }
+    return data; // arreglo de sets
+  },
+
+  async AddCartToSet ({ game_id, player_id, card_ids, target_set_index }) {
+    const isAriadne = Array.isArray(card_ids) && card_ids.length === 1 && card_ids[0] === "Ariadne Oliver";
+    console.log("soy Ariadne", isAriadne);
+    if (!isAriadne) {
+      return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
+        method: "POST",
+        body: {
+          player_id,
+          card_ids,
+          target_set_index,
+        },
+      });
+    }
+    else {
+      return makeRequest(API_CONFIG.ENDPOINTS.GAME.ADD_TO_SET(game_id), {
+        method: "POST",
+        body: {
+          player_id,
+          card_ids,
+          target_set_index,
+        },
+      });
+    }
+  },
 };
 
 /* ================= HANDS ================= */
@@ -120,6 +233,18 @@ export const cardService = {
     return makeRequest(path, {
       method: 'POST',
       body: { player_id: Number(playerId) }, // SOLO player_id
+      signal,
+    });
+  },
+  /** POST /game/take-draft-card  body: { game_id, player_id, draft_index } */
+  async takeFromDraft({ gameId, playerId, draftIndex, signal } = {}) {
+    return makeRequest('/game/take-draft-card', {
+      method: 'POST',
+      body: {
+        game_id: String(gameId),
+        player_id: Number(playerId),
+        draft_index: Number(draftIndex),
+      },
       signal,
     });
   },

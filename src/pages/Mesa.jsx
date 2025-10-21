@@ -1,46 +1,19 @@
-import React, { useEffect, useRef, useState, useMemo } from "react";
-import { useParams } from "react-router-dom";
+import React, { useMemo, useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
-import { handService, cardService, gameService } from "../services/apiService.js";
-import API_CONFIG from "../config/api.js";
+
+import { useMesaGame } from "../hooks/useMesaGame.js";
 import TableCenter from "../components/TableCenter.jsx";
-import PlayerHand from "../components/PlayerHand.jsx";
-import Card from "../components/Card.jsx";
-
-const HAND_TARGET = 6;
-const POLL_MS = 2500; // intervalo de polling HTTP
-const AUTO_FILL_ON_ENTER = false;
-
-const toText = (v) =>
-  v == null ? "" : typeof v === "string" ? v : (v.message ?? v.detail ?? String(v));
-
-/* ==== Helpers HTTP (incluye X-Player-Id) ==== */
-async function apiGET(path, playerId) {
-  const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
-    headers: { "X-Player-Id": String(playerId ?? "") },
-  });
-  if (!res.ok) throw new Error(await safeDetail(res));
-  return res.json();
-}
-async function apiPOST(path, body, playerId) {
-  const res = await fetch(`${API_CONFIG.BASE_URL}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Player-Id": String(playerId ?? ""),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!res.ok) throw new Error(await safeDetail(res));
-  try { return await res.json(); } catch { return null; }
-}
-async function safeDetail(res) {
-  try { return (await res.json())?.detail || `${res.status} ${res.statusText}`; }
-  catch { return `${res.status} ${res.statusText}`; }
-}
+import PlayerHand from "../components/mesa/PlayerHand.jsx";
+import DraftView from "../components/DraftView.jsx";
+import OpponentHud from "../components/mesa/OpponentHud.jsx";
+import TurnBadge from "../components/mesa/TurnBadge.jsx";
+import EndOverlay from "../components/mesa/EndOverlay.jsx";
+import PlayedSets from "../components/mesa/PlayedSets.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
+  const navigate = useNavigate();
 
   const firstFinite = (...vals) => {
     for (const v of vals) {
@@ -51,8 +24,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const gameId =
-    String(gameIdProp ?? gUrl ?? partidaId ?? localStorage.getItem("partida_id") ?? "") || "";
-
+    String(
+      gameIdProp ??
+        gUrl ??
+        partidaId ??
+        localStorage.getItem("partida_id") ??
+        ""
+    ) || "";
   const playerId = firstFinite(
     playerIdProp,
     pUrl,
@@ -60,262 +38,123 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     Number(localStorage.getItem("player_id"))
   );
 
-  const storedMaxPlayers = Number(localStorage.getItem("maxPlayer"));
-  const rivalsCount = Number.isFinite(storedMaxPlayers) ? storedMaxPlayers - 1 : 1;
-  const K = Math.max(1, Math.min(rivalsCount, 5));
-
-  const [myHand, setMyHand] = useState([]);
-  const [selected, setSelected] = useState([]);
-  const [mySecrets] = useState(["S1", "S2", "S3"]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [remainingDeck, setRemainingDeck] = useState(null);
-  const [finished, setFinished] = useState(false);
-
-  // Info de turno (solo informativa, no bloquea acciones en el front)
-  const [currentPlayerId, setCurrentPlayerId] = useState(null);
-  const [currentPlayerName, setCurrentPlayerName] = useState("");
-
-  const isMyTurn = useMemo(
-    () => Number(currentPlayerId) === Number(playerId),
-    [currentPlayerId, playerId]
-  );
-
-  function setDeckRemainingLS(id, remaining) {
-    setRemainingDeck(remaining);
-    if (typeof remaining === "number" && remaining <= 0) {
-      setFinished(true);
-      finishGameSafe().catch(() => {});
-    }
-    localStorage.setItem(`deck_remaining_${id}`, String(remaining));
-    window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining } }));
-  }
-
-  function clearDeckRemainingLS(id) {
-    setRemainingDeck(null);
-    setFinished(false);
-    localStorage.removeItem(`deck_remaining_${id}`);
-    window.dispatchEvent(new CustomEvent("deck:update", { detail: { gameId: id, remaining: null } }));
-  }
-
-  async function ensureGameStarted() {
-    if (!gameId) return;
-    const flagKey = `game_started_${gameId}`;
-    if (localStorage.getItem(flagKey) === "true") return;
-
-    try {
-      await gameService.start({ game_id: String(gameId), host_id: Number(playerId) });
-      localStorage.setItem(flagKey, "true");
-    } catch (err) {
-      const msg = (err?.message || "").toLowerCase();
-      if (msg.includes("ya ha") || msg.includes("ya está") || err?.status === 409) {
-        localStorage.setItem(flagKey, "true");
-      } else {
-        console.warn("No se pudo iniciar la partida:", err);
-        throw err;
-      }
-    }
-  }
-
-  async function refreshTurnInfo() {
-    if (!gameId) return;
-    try {
-      const info = await apiGET(`/game/${encodeURIComponent(gameId)}/turns`, playerId);
-      setCurrentPlayerId(info.current_player_id);
-      setCurrentPlayerName(info.current_player_name);
-    } catch (e) {
-      console.warn("No pude obtener turn info:", e);
-    }
-  }
-
-  async function refreshDecksCount() {
-    if (!gameId) return;
-    try {
-      const d = await apiGET(`/game/${encodeURIComponent(gameId)}/decks`, playerId);
-      setDeckRemainingLS(gameId, d.regular_deck_count);
-    } catch {}
-  }
-
-  function normalizeCards(raw) {
-    const arr = Array.isArray(raw) ? raw : [];
-    return arr.map((c, i) => {
-      const serverId =
-        typeof c === "string"
-          ? String(c).trim()
-          : String(c.id ?? c.uid ?? c.codigo ?? `c_${i}`).trim();
-
-      const label =
-        typeof c === "string"
-          ? String(c).trim()
-          : String(c.t ?? c.name ?? c.label ?? c.codigo ?? `C${i + 1}`).trim();
-
-      return {
-        id: `${serverId}::${i}`,
-        serverId,
-        t: label,
-        fromServer: true,
-      };
-    });
-  }
-
-  async function loadCards() {
-    if (!gameId || !Number.isFinite(playerId)) return 0;
-    setLoading(true);
-    setError("");
-    try {
-      const data = await handService.get(Number(playerId), String(gameId));
-      const normalized = normalizeCards(data?.cards);
-      const sliced = normalized.slice(0, HAND_TARGET);
-      setMyHand(sliced);
-      setSelected([]);
-      return sliced.length;
-    } catch (e) {
-      setError(toText(e));
-      return 0;
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function autoReponer() {
-    if (!gameId || !Number.isFinite(playerId) || finished) return;
-    try {
-      let safety = 20;
-      let currentLen = myHand.length;
-
-      while (safety-- > 0 && currentLen < HAND_TARGET && !finished) {
-        await ensureGameStarted();
-        const res = await cardService.drawFromDeck({ gameId, playerId });
-
-        const normalized = normalizeCards(res?.player_hand);
-        const sliced = normalized.slice(0, HAND_TARGET);
-        setMyHand(sliced);
-        currentLen = sliced.length;
-
-        if (typeof res?.remaining_deck === "number") {
-          setDeckRemainingLS(gameId, res.remaining_deck);
-          if (res.remaining_deck <= 0) break;
-        }
-        if (currentLen >= HAND_TARGET) break;
-      }
-    } catch (e) {
-      setError(toText(e));
-    }
-  }
-
-  // === Acciones (SIN fase/turno en el front) ===
-  async function onReponer() {
-    if (finished) return setError("Partida finalizada.");
-    try {
-      await ensureGameStarted();
-      const res = await cardService.drawFromDeck({ gameId, playerId });
-      const normalized = normalizeCards(res?.player_hand);
-      setMyHand(normalized.slice(0, HAND_TARGET));
-      if (typeof res?.remaining_deck === "number") {
-        setDeckRemainingLS(gameId, res.remaining_deck);
-      }
-      await refreshTurnInfo();
-      await refreshDecksCount();
-    } catch (e) {
-      setError(toText(e));
-    }
-  }
-
-  async function onDescartar() {
-    if (finished) return setError("Partida finalizada.");
-    if (!selected.length) return setError("Seleccioná al menos una carta para descartar.");
-
-    const cardsToDiscard = selected
-      .map((uid) => myHand.find((c) => c.id === uid))
-      .filter((c) => c?.fromServer)
-      .map((c) => String(c.serverId));
-
-    if (!cardsToDiscard.length) return setError("Seleccioná cartas válidas de tu mano.");
-
-    setLoading(true);
-    setError("");
-    try {
-      await ensureGameStarted();
-      await handService.discard({ gameId, playerId, card_ids: cardsToDiscard });
-      setSelected([]);
-      await loadCards();
-      await refreshDecksCount();
-    } catch (e) {
-      setError(toText(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // Init
-  const didInitRef = useRef(false);
-  useEffect(() => {
-    if (didInitRef.current) return;
-    didInitRef.current = true;
-
-    (async () => {
-      if (!gameId || !Number.isFinite(playerId)) {
-        setError("Falta gameId o playerId.");
-        return;
-      }
-      try { await ensureGameStarted(); } catch {}
-      const count = await loadCards();
-      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) {
-        await autoReponer();
-      }
-      await refreshTurnInfo();
-      await refreshDecksCount();
-    })();
-
-    return () => clearDeckRemainingLS(gameId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, playerId]);
-
-  // Polling (sin WebSocket)
-  useEffect(() => {
-    if (!gameId) return;
-    const id = setInterval(() => {
-      refreshTurnInfo();
-      refreshDecksCount();
-      // loadCards(); // si querés refrescar mano por polling (puede parpadear)
-    }, POLL_MS);
-    return () => clearInterval(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameId, playerId]);
-
-  // Fin de partida
-  const [winner, setWinner] = useState(null);
-  async function finishGameSafe() {
-    try {
-      const res = await apiPOST(`/game/${encodeURIComponent(gameId)}/finish-game`, null, playerId);
-      setWinner(res?.winner || null);
-    } catch {}
-  }
-
-  // UI
-  const toggle = (uid) =>
-    setSelected((prev) => (prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]));
-
-  const seatMap = {
-    1: [{ name: "J2", dx: 0, dy: -30, rot: 180 }],
-  };
-  const rivals = seatMap[K] || [];
-  const needToFull = Math.max(0, HAND_TARGET - myHand.length);
-
-  // Botones solo dependen de que haya selección / no haya final
-  const disableDraw = finished;
-  const disableDiscard = selected.length === 0 || finished;
-
   if (!gameId || !Number.isFinite(playerId)) {
     return <div style={{ padding: 20 }}>⚠️ Falta gameId o playerId</div>;
   }
+
+  const { state, actions, helpers } = useMesaGame({ gameId, playerId });
+  const {
+    myHand,
+    selected,
+    setSelected,
+    remainingDeck,
+    finished,
+    winner,
+    currentPlayerName,
+    isMyTurn,
+    loading,
+    error,
+    mesaSets,
+    draftCards,
+    draftLoading,
+    draftError,
+    mySecrets,
+    showTurnEnded,
+  } = state;
+
+  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet } = actions;
+  const { HAND_TARGET } = helpers;
+
+  // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
+  const [showSets, setShowSets] = useState(false);
+
+  useEffect(() => {
+    if (!showSets) return;
+    const onKey = (e) => e.key === "Escape" && setShowSets(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showSets]);
+
+  const toggle = (uid) =>
+    setSelected((prev) =>
+      prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
+    );
+
+  const needToFull = Math.max(0, HAND_TARGET - myHand.length);
+  const disableDraw = finished;
+  const disableDiscard = finished;
+  const disableEndTurn = !isMyTurn || finished;
+
+  const handleJugarSet = () => {
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    onJugarSet(serverIds);
+  };
+
+  const handleConfirmAddCard = async (targetSet, card) => {
+    try {
+      console.log("Agregando carta", card, "al set", targetSet.id);
+      await onAddCardSet({
+        setId: targetSet.id,
+        cardId: card.t,
+      });
+      setSetToAddCard(null);
+    } catch (err) {
+      console.error("Error al agregar carta:", err);
+      alert("No se pudo agregar la carta al set.");
+    }
+  };
+
+  const [setToAddCard, setSetToAddCard] = useState(null);
+  
+  const handleAddCardClick = (targetSet) => {
+    setSetToAddCard(targetSet);
+  };
+
+  const goToGameList = () => navigate("/listarpartida");
+  const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
+
+  const [discardVersion, setDiscardVersion] = useState(0);
+
+  // Wrap original onDescartar to increment discardVersion after success
+  const handleDescartar = async () => {
+    const serverIds = selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => String(c.serverId));
+    const result = await onDescartar(serverIds);
+    // If discard was successful, increment discardVersion
+    if (result !== false) setDiscardVersion((v) => v + 1);
+  };
 
   return (
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
-          <TableCenter remainingDeck={remainingDeck} />
+          <DraftView
+            draftCards={draftCards}
+            loading={draftLoading}
+            error={draftError}
+            myHand={myHand}
+            isMyTurn={isMyTurn}
+            takeDraftCard={actions.takeDraftCard}
+            draftSelected={state.draftSelected}
+            toggleDraftSelect={actions.toggleDraftSelect}
+          />
 
+          {/* Llamada: TableCenter abre la ventana */}
+          <TableCenter
+            remainingDeck={remainingDeck}
+            mesaSets={mesaSets}
+            onOpenSets={() => setShowSets(true)}
+            gameId={gameId}
+            playerId={playerId}
+            discardVersion={discardVersion}
+          />
+
+          {/* Rivales */}
           {rivals.map((r, idx) => (
             <div
               key={idx}
@@ -330,106 +169,175 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           ))}
 
-          {/* Mi HUD (solo Robar/Descartar) */}
+          {/* Mano del jugador */}
           <PlayerHand
             hand={myHand}
             selectedIds={selected}
             onToggle={toggle}
             secrets={mySecrets}
-            onDescartar={onDescartar}
+            showOwnSecrets={true}
+            onDescartar={handleDescartar}
+            onJugarSet={handleJugarSet}
             onReponer={onReponer}
-            // quitamos pasar acción / finalizar turno
-            onPassAction={() => {}}
-            onEndTurn={() => {}}
+            onPassAction={() => console.log("Pasar acción")}
+            onEndTurn={onEndTurn}
             needToFull={needToFull}
-            disableDraw={disableDraw}
-            disablePass={true}
-            disableDiscard={disableDiscard}
-            disableEndTurn={true}
+            isMyTurn={isMyTurn}
             loading={loading}
-            errorText={toText(error)}
+            errorText={error}
+            disableDraw={disableDraw}
+            disablePass={false}
+            disableDiscard={disableDiscard}
+            disableEndTurn={disableEndTurn}
           />
 
-          {/* Estado informativo */}
-          <div
-            style={{
-              position: "absolute",
-              right: "1rem",
-              top: "1rem",
-              background: "rgba(0,0,0,0.5)",
-              color: "white",
-              padding: "0.5rem 0.75rem",
-              borderRadius: 8,
-              fontSize: 14,
-            }}
-          >
-            <div>Jugador en turno: {currentPlayerName || "-"}</div>
-            <div>Acciones libres: Robar / Descartar</div>
-          </div>
+          <TurnBadge
+            currentPlayerName={currentPlayerName}
+            isMyTurn={isMyTurn}
+          />
 
-          {/* Overlay fin de partida */}
-          {finished && (
-            <div
-              className="end-overlay"
-              style={{
-                position: "absolute",
-                inset: 0,
-                background: "rgba(0,0,0,0.6)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                zIndex: 999,
-              }}
-            >
-              <div
-                style={{
-                  background: "white",
-                  padding: "1rem 1.25rem",
-                  borderRadius: 12,
-                  fontSize: 22,
-                  fontWeight: 700,
-                  boxShadow: "0 10px 30px rgba(0,0,0,0.25)",
-                  minWidth: 320,
-                  textAlign: "center",
-                }}
-              >
-                🏁 Partida finalizada
-                {winner && (
-                  <div style={{ marginTop: 8, fontWeight: 500 }}>
-                    Ganador (Murderer): <b>{winner}</b>
-                  </div>
-                )}
+          {showTurnEnded && (
+            <div className="turn-ended-overlay">
+              <div className="turn-ended-message">
+                <h2>¡Finalizaste tu turno!</h2>
               </div>
             </div>
           )}
-        </div>
-      </div>
-    </div>
-  );
-}
 
-function OpponentHud({ name, rot = 0, isTurn }) {
-  const innerRot = -rot;
-  return (
-    <div
-      className="opp-hud"
-      style={{
-        border: isTurn ? "3px solid gold" : "none",
-        borderRadius: "12px",
-        padding: "4px",
-      }}
-    >
-      <div className="hand">
-        <Card label="" w={96} h={132} innerRot={innerRot} />
-      </div>
-      <div className="secrets" style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Card key={i} label="S" w={84} h={120} innerRot={innerRot} />
-        ))}
-      </div>
-      <div className="name-tag" style={{ transform: `rotate(${innerRot}deg)`, marginTop: 4 }}>
-        {name}
-        {isTurn && " ⭐"}
+          <EndOverlay
+            visible={finished}
+            winner={winner}
+            onBackToLobby={goToGameList}
+          />
+          {showSets && (
+            <div
+              onClick={() => setShowSets(false)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0,0,0,0.7)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 100,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#1b1b1b",
+                  color: "#fff",
+                  width: "82%",
+                  maxWidth: "1100px",
+                  maxHeight: "80vh",
+                  borderRadius: "12px",
+                  overflowY: "auto",
+                  padding: "20px",
+                  boxShadow: "0 10px 30px rgba(0,0,0,.5)",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    marginBottom: "10px",
+                  }}
+                >
+                  <h2 style={{ margin: 0 }}>Sets jugados</h2>
+                  <button
+                    onClick={() => setShowSets(false)}
+                    style={{
+                      background: "#333",
+                      color: "#fff",
+                      border: "none",
+                      borderRadius: "8px",
+                      padding: "6px 10px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Cerrar
+                  </button>
+                </div>
+
+                <PlayedSets
+                  grouped={state.playedSetsGrouped}
+                  allSets={state.playedSets}            
+                  loading={state.playedSetsLoading}
+                  error={state.playedSetsError}
+                  currentPlayerId={Number(playerId)}
+                  onStealSet={actions.onStealSet}
+                  playerHand={state.myHand}
+                  onAddCard={actions.onAddCardSet}
+                />
+              </div>
+
+              {setToAddCard && (
+                  <div
+                    onClick={() => setSetToAddCard(null)}
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      background: "rgba(0,0,0,0.6)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      zIndex: 200,
+                    }}
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        background: "#1b1b1b",
+                        padding: "20px",
+                        borderRadius: "10px",
+                        width: "600px",
+                        maxHeight: "80vh",
+                        overflowY: "auto",
+                        color: "white",
+                      }}
+                    >
+                      <h3>Seleccioná una carta para agregar al set</h3>
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                        {myHand.map((card) => (
+                          <button
+                            key={card.id}
+                            onClick={() => handleConfirmAddCard(setToAddCard, card)}
+                            style={{
+                              background: "#333",
+                              color: "#fff",
+                              padding: "10px 14px",
+                              border: "1px solid #555",
+                              borderRadius: "6px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {card.t}
+                          </button>
+                        ))}
+                      </div>
+                      
+                      <button
+                        onClick={() => setSetToAddCard(null)}
+                        style={{
+                          marginTop: "15px",
+                          background: "#444",
+                          color: "#fff",
+                          padding: "6px 10px",
+                          border: "none",
+                          borderRadius: "8px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+            </div>
+          )}
+
+        </div>
       </div>
     </div>
   );
