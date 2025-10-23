@@ -136,6 +136,17 @@ export const gameService = {
     }
   },
 
+  async finishGame ({gameId, playerId}) {
+    const response  = await makeRequest(`/game/${gameId}/finish-game`, {
+      method: 'POST',
+      body: {
+        playerId: Number(playerId)
+      }
+    })
+    console.log("EL RESPONSE ES ", response);
+    return response;
+  },
+
   async endTurn({ gameId, playerId }) {
     return makeRequest('/game/end-turn', {
       method: "POST",

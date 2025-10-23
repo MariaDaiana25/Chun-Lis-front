@@ -44,6 +44,17 @@
   transition: background 0.2s ease;
 }
 
+.finish-button {
+  padding: 10px 20px;
+  font-size: 1rem;
+  background-color: #dd2911;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
 .start-button:hover {
   background-color: #45a049;
 }

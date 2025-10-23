@@ -82,7 +82,7 @@ export default function Lobby () {
     };
   }, [gameId, navigate]);
 
-const handleSubmit = async (e) => {
+const handleSubmitStart = async (e) => {
   e.preventDefault();
   
   // AGREGADO: Verificar que sea el host
@@ -128,8 +128,46 @@ const handleSubmit = async (e) => {
       }
       alert(errorMessage + "\n\nPor favor, intenta de nuevo.");
     }
-  }
+  };
 };
+
+    async function Finish(e) {
+    e.preventDefault();
+    console.log("el gameId es ", gameId);
+
+    // AGREGADO: Verificar que sea el host
+    if (!isHost) {
+      alert("Solo el host puede iniciar la partida.");
+      return;
+    }
+    if (!playerId || playerId === 'null' || playerId === 'undefined') {
+      alert("Error: No se encontró ID del jugador. Por favor, regresa al registro.");
+      navigate("/");
+      return;
+    }
+    if (!gameId) {
+      alert("Error: No se encontró ID de la partida.");
+      return;
+    }
+
+    try {
+      console.log("Host ha cancelado la partida...");
+
+
+      // Preparar datos exactamente como los espera el backend
+      const requestData = {
+        game_id: String(gameId),
+        host_id: parseInt(playerId)
+      };
+
+      const result = await gameService.finishGame(requestData);
+      console.log("Partida ha sido cancelada exitosamente:", result);
+
+      // El WebSocket notificará a todos automáticamente
+    } catch (error) {
+      console.error("❌ Error al cancelar partida:", error);
+    }
+  }
 
   return (
     <div className="lobby-container">
@@ -205,13 +243,19 @@ const handleSubmit = async (e) => {
       
       {/* Solo mostrar botón si es el host */}
       {isHost ? (
-        <button className="start-button" onClick={handleSubmit} style={{marginTop: '15px'}}>
+        <button className="start-button" onClick={handleSubmitStart} style={{marginTop: '15px'}}>
           Iniciar Partida
         </button>
       ) : (
         <div style={{marginTop: '15px', padding: '10px', textAlign: 'center', background: '#f8f9fa', borderRadius: '4px'}}>
           <p>Esperando a que {host} inicie la partida...</p>
         </div>
+      )}
+
+      {isHost && (
+        <button className="finish-button" onClick={Finish} style={{marginTop: '15px'}}>
+          cancelar partida
+        </button>
       )}
     </div>
   );
