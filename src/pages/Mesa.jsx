@@ -10,6 +10,7 @@ import OpponentHud from "../components/mesa/OpponentHud.jsx";
 import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 import PlayedSets from "../components/mesa/PlayedSets.jsx";
+import SecretsManager from "../components/SecretsManager.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -67,6 +68,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
   const [showSets, setShowSets] = useState(false);
+  
+  //Controla el modal de secretos
+  const [showSecretsManager, setShowSecretsManager] = useState(false);
 
   useEffect(() => {
     if (!showSets) return;
@@ -144,6 +148,44 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             toggleDraftSelect={actions.toggleDraftSelect}
           />
 
+          {/*Botón para abrir gestor de secretos */}
+          <div style={{
+            position: 'absolute',
+            right: '24px',
+            top: '80px',
+            zIndex: 20
+          }}>
+            <button
+              onClick={() => setShowSecretsManager(true)}
+              style={{
+                padding: '10px 16px',
+                background: 'linear-gradient(135deg, #8b0000, #5c0000)',
+                color: 'white',
+                border: '2px solid rgba(139, 0, 0, 0.5)',
+                borderRadius: '12px',
+                cursor: 'pointer',
+                fontSize: '14px',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 4px 12px rgba(139, 0, 0, 0.4)',
+                transition: 'all 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.boxShadow = '0 6px 16px rgba(139, 0, 0, 0.5)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.boxShadow = '0 4px 12px rgba(139, 0, 0, 0.4)';
+              }}
+            >
+              <span></span>
+              <span>Mis Secretos</span>
+            </button>
+          </div>
+
           {/* Llamada: TableCenter abre la ventana */}
           <TableCenter
             remainingDeck={remainingDeck}
@@ -209,6 +251,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             winner={winner}
             onBackToLobby={goToGameList}
           />
+
+          {/* Modal de sets jugados */}
           {showSets && (
             <div
               onClick={() => setShowSets(false)}
@@ -335,6 +379,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   </div>
                 )}
             </div>
+          )}
+
+          {/*Modal del gestor de secretos */}
+          {showSecretsManager && (
+            <SecretsManager
+              gameId={gameId}
+              playerId={playerId}
+              onClose={() => setShowSecretsManager(false)}
+            />
           )}
 
         </div>

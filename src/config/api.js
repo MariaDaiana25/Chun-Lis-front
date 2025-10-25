@@ -8,7 +8,7 @@ const API_CONFIG = {
       CREATE: "/game/create-game",
       JOIN: "/game/join-game",
       LIST: "/game/list-games",
-      START: "/game/start-game/{game_id}",   // ← usa {game_id}
+      START: "/game/start-game/{game_id}",
       END_TURN: "/game/end-turn",
       SETS: (gameId) => `/game/${gameId}/sets`,
       PLAY_SET: (game_id) => `/game/${game_id}/play/set`,
@@ -21,6 +21,13 @@ const API_CONFIG = {
     CARDS: {
       DRAW_FROM_DECK: (gameId) => `/game/${gameId}/deck/draw`,
       DRAW_SPECIFIC: "/game/draw-card",
+    },
+    // Endpoints de secretos
+    SECRETS: {
+      GET: (gameId, playerId) => `/game/${gameId}/secretos?player_id=${playerId}`,
+      REVEAL: (gameId) => `/game/${gameId}/secrets/reveal`,
+      HIDE: (gameId) => `/game/${gameId}/secrets/hide`,
+      STEAL: (gameId) => `/game/${gameId}/secrets/steal`,
     },
     LOBBY: {
       STATE: (gameId) => `/game/lobby/${gameId}`,
