@@ -72,12 +72,45 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   //Controla el modal de secretos
   const [showSecretsManager, setShowSecretsManager] = useState(false);
 
+  // Lista de jugadores de la partida (se carga desde el backend)
+  const [playersList, setPlayersList] = useState([]);
+
   useEffect(() => {
     if (!showSets) return;
     const onKey = (e) => e.key === "Escape" && setShowSets(false);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showSets]);
+
+  // Cargar lista de jugadores y refrescar periódicamente
+  useEffect(() => {
+    if (!gameId) return;
+    let cancelled = false;
+    const loadPlayers = async () => {
+      try {
+        const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+        const res = await fetch(`${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`, {
+          headers: { "X-Player-Id": String(playerId) },
+        });
+        if (!res.ok) {
+          setPlayersList([]);
+          return;
+        }
+        const data = await res.json();
+        if (!cancelled) setPlayersList(Array.isArray(data) ? data : []);
+      } catch (e) {
+        console.warn("No se pudieron cargar players:", e);
+        if (!cancelled) setPlayersList([]);
+      }
+    };
+
+    loadPlayers();
+    const id = setInterval(loadPlayers, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [gameId, playerId]);
 
   const toggle = (uid) =>
     setSelected((prev) =>
@@ -118,9 +151,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const goToGameList = () => navigate("/listarpartida");
-  const rivals = useMemo(() => [{ name: "J2", dx: 0, dy: -33, rot: 180 }], []);
-
   const [discardVersion, setDiscardVersion] = useState(0);
+
+  // Oponentes calculados a partir de playersList (excluye al jugador actual)
+  const opponents = useMemo(() => {
+    try {
+      return (playersList || []).filter((p) => String(p.id) !== String(playerId));
+    } catch {
+      return [];
+    }
+  }, [playersList, playerId]);
 
   // Wrap original onDescartar to increment discardVersion after success
   const handleDescartar = async () => {
@@ -196,20 +236,33 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             discardVersion={discardVersion}
           />
 
-          {/* Rivales */}
-          {rivals.map((r, idx) => (
-            <div
-              key={idx}
-              style={{
-                position: "absolute",
-                left: "50%",
-                top: "50%",
-                transform: `translate(-50%, -50%) translate(${r.dx}vmin, ${r.dy}vmin) rotate(${r.rot}deg)`,
-              }}
-            >
-              <OpponentHud name={r.name} rot={r.rot} isTurn={false} />
-            </div>
-          ))}
+          {/* Rivales: renderizar según playersList alrededor de la mesa */}
+          {opponents.length > 0 &&
+            opponents.map((p, idx) => {
+              const total = opponents.length;
+              const angle = (360 / total) * idx;
+              const radius = 33;
+              const rad = ((angle - 90) * Math.PI) / 180;
+              const dx = Math.round(radius * Math.cos(rad));
+              const dy = Math.round(radius * Math.sin(rad));
+              const rot = angle;
+
+              return (
+                <div
+                  key={p.id ?? idx}
+                  style={{
+                    position: "absolute",
+                    left: "50%",
+                    top: "50%",
+                    transform: `translate(-50%, -50%) translate(${dx}vmin, ${dy}vmin) rotate(${rot}deg)`,
+                  }}
+                >
+                  {/* pasa player completo y, opcionalmente, name */}
+<OpponentHud player={p} rot={rot} isTurn={p.name === currentPlayerName} unrevealedFront={false} />
+
+                </div>
+              );
+            })}
 
           {/* Mano del jugador */}
           <PlayerHand

@@ -1,44 +1,87 @@
-import Card from "../Card.jsx";
-import secretFront from "../../assets/cards/05-secret_front.png";
+import OpponentBox from "./OpponentBox.jsx";
 
-export default function OpponentHud({ name, rot = 0, isTurn }) {
+// imágenes para fallback del modo single
+import secretFront from "../../assets/cards/05-secret_front.png";
+import secretBack from "../../assets/cards/06-secret_back.png";
+
+export default function OpponentHud({
+  players = null,     // array de jugadores (modo group)
+  player = null,      // jugador único (modo single recomendado)
+  name,               // compat: nombre suelto
+  rot = 0,
+  isTurn = false,
+}) {
+  // --- MODO GROUP: si viene un array de players, delega a OpponentBox por cada uno
+  if (Array.isArray(players) && players.length > 0) {
+    return (
+      <div className="opp-hud-group" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
+        {players.map((p, idx) => (
+          <OpponentBox player={player} rot={rot} isTurn={isTurn} unrevealedFront={unrevealedFront} />
+          
+        ))}
+      </div>
+    );
+  }
+
+  // --- MODO SINGLE con objeto player (preferido)
+  if (player) {
+    return (
+      <OpponentBox
+        player={player}
+        rot={rot}
+        isTurn={isTurn}
+      />
+    );
+  }
+
+  // --- MODO SINGLE legacy: solo nombre
   const innerRot = -rot;
+  const secretsCount = 3;
+  const displayName = name ?? "Jugador";
+
   return (
     <div
       className="opp-hud"
       style={{
         border: isTurn ? "3px solid gold" : "none",
         borderRadius: 12,
-        padding: 4,
+        padding: 6,
+        display: "inline-block",
       }}
     >
-      <div className="hand">
-        <Card label="" w={66} h={102} innerRot={innerRot} />
-      </div>
-      <div
-        className="secrets"
-        style={{ display: "flex", gap: 8, justifyContent: "center" }}
-      >
-        {Array.from({ length: 3 }).map((_, i) => (
+      <div className="secrets" style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+        {Array.from({ length: secretsCount }).map((_, i) => (
           <img
             key={i}
-            src={secretFront}
-            alt={`Secreto ${i + 1}`}
-            width={84}
-            height={120}
+            src={secretFront}                // NO revelado → 05 (como pediste)
+            alt={`Secreto oculto ${i + 1}`}
+            width={56}
+            height={80}
             style={{
-              borderRadius: "8px",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+              borderRadius: 6,
+              boxShadow: "0 2px 6px rgba(0,0,0,0.14)",
+              objectFit: "cover",
+              background: "rgba(0,0,0,0.15)",
+            }}
+            onError={(e) => {
+              if (e.currentTarget.src !== secretFront) {
+                e.currentTarget.src = secretFront; // evita mostrar el ALT rotado
+              }
             }}
           />
         ))}
       </div>
+
       <div
         className="name-tag"
-        style={{ transform: `rotate(${innerRot}deg)`, marginTop: 4 }}
+        style={{
+          transform: `rotate(${innerRot}deg)`, // solo el nombre rota
+          marginTop: 6,
+          fontSize: 12,
+          whiteSpace: "nowrap",
+        }}
       >
-        {name}
-        {isTurn && " ⭐"}
+        {displayName}
       </div>
     </div>
   );
