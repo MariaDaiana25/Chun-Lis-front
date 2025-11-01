@@ -11,6 +11,7 @@ import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 import PlayedSets from "../components/mesa/PlayedSets.jsx";
 import SecretsManager from "../components/SecretsManager.jsx";
+import secretService from "../services/secretService.js";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -254,14 +255,20 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const handleConfirmRevealRequest = async () => {
     if (!selectedOpponentId) return;
     
-    // Aquí irá la llamada al backend cuando esté lista
     const selectedOpponent = opponents.find(p => String(p.id) === String(selectedOpponentId));
-    console.log("Pidiendo revelar secreto a:", selectedOpponent?.name ?? selectedOpponentId);
+    console.log("Seleccionando jugador objetivo:", selectedOpponent?.name ?? selectedOpponentId);
     
-    // TODO: llamar endpoint para pedir revelar secreto
-    // await secretService.requestReveal({ game_id: gameId, target_player_id: selectedOpponentId });
-    
-    alert(`Solicitud enviada a ${selectedOpponent?.name ?? 'jugador'} para revelar un secreto`);
+    try {
+      const resp = await secretService.selectTarget({
+        game_id: gameId,
+        player_id: playerId,
+        target_id: selectedOpponentId,
+      });
+      console.log("Respuesta seleccionar jugador:", resp);
+    } catch (err) {
+      console.error("Error al seleccionar jugador:", err);
+      alert(`No se pudo seleccionar al jugador: ${err?.message || 'Error'}`);
+    }
     
     setShowConfirmRevealRequest(false);
     setSelectedOpponentId(null);

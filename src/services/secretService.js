@@ -147,6 +147,29 @@ export const secretService = {
         'X-Player-Id': String(player_id)
       }
     });
+  },
+
+  /**
+   * Seleccionar un jugador objetivo para realizar una acción
+   * @param {Object} data
+   * @param {string} data.game_id - ID de la partida
+   * @param {number} data.player_id - ID del jugador que realiza la selección
+   * @param {number} data.target_id - ID del jugador objetivo
+   * @returns {Promise<Object>} Respuesta del servidor
+   */
+  async selectTarget({ game_id, player_id, target_id }) {
+    console.log(' Seleccionando jugador objetivo:', { game_id, player_id, target_id });
+    return makeRequest(`/game/${game_id}/action/select-player`, {
+      method: 'POST',
+      body: {
+        game_id: String(game_id),
+        player_id: Number(player_id),
+        target_id: Number(target_id)
+      },
+      headers: {
+        'X-Player-Id': String(player_id)
+      }
+    });
   }
 };
 
