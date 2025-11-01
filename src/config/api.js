@@ -23,6 +23,13 @@ const API_CONFIG = {
       DRAW_FROM_DECK: (gameId) => `/game/${gameId}/deck/draw`,
       DRAW_SPECIFIC: "/game/draw-card",
     },
+    // Endpoints de secretos
+    SECRETS: {
+      GET: (gameId, playerId) => `/game/${gameId}/secretos?player_id=${playerId}`,
+      REVEAL: (gameId) => `/game/${gameId}/secrets/reveal`,
+      HIDE: (gameId) => `/game/${gameId}/secrets/hide`,
+      STEAL: (gameId) => `/game/${gameId}/secrets/steal`,
+    },
     LOBBY: {
       STATE: (gameId) => `/game/lobby/${gameId}`,
       WS: (gameId) => `ws://127.0.0.1:8000/game/ws/${gameId}`,
