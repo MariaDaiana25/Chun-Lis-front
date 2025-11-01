@@ -181,11 +181,90 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setSelectedMySecretIndex((prev) => (prev === index ? null : index));
   };
 
+  // Modal para revelar mi propio secreto
+  const [showConfirmRevealMySecret, setShowConfirmRevealMySecret] = useState(false);
+
+  const handleRevealMySecret = () => {
+    if (selectedMySecretIndex === null) return;
+    setShowConfirmRevealMySecret(true);
+  };
+
+  const handleConfirmRevealMySecret = async () => {
+    if (selectedMySecretIndex === null) return;
+    
+    const secretToReveal = mySecrets[selectedMySecretIndex];
+    console.log("Revelando mi secreto:", secretToReveal, "índice:", selectedMySecretIndex);
+    
+    // TODO: llamar endpoint para revelar mi secreto
+    // await secretService.reveal({ 
+    //   game_id: gameId, 
+    //   player_id: playerId, 
+    //   secret: secretToReveal 
+    // });
+    
+    alert(`Has revelado tu secreto: ${secretToReveal}`);
+    
+    setShowConfirmRevealMySecret(false);
+    setSelectedMySecretIndex(null);
+  };
+
+  // Revelar secreto específico de un rival (carta seleccionada)
+  const [showConfirmRevealOpponentSecret, setShowConfirmRevealOpponentSecret] = useState(false);
+
+  const handleRevealOpponentSecret = () => {
+    if (!selectedOpponentSecret) return;
+    setShowConfirmRevealOpponentSecret(true);
+  };
+
+  const handleConfirmRevealOpponentSecret = async () => {
+    if (!selectedOpponentSecret) return;
+    
+    const { opponentId, index } = selectedOpponentSecret;
+    const opponent = opponents.find(p => String(p.id) === String(opponentId));
+    
+    console.log("Revelando secreto del rival:", opponent?.name, "índice:", index);
+    
+    // TODO: llamar endpoint para revelar secreto específico del rival
+    // await secretService.revealOpponentSecret({ 
+    //   game_id: gameId, 
+    //   player_id: playerId,
+    //   target_player_id: opponentId,
+    //   secret_index: index
+    // });
+    
+    alert(`Revelando secreto ${index + 1} de ${opponent?.name ?? 'rival'}`);
+    
+    setShowConfirmRevealOpponentSecret(false);
+    setSelectedOpponentSecret(null);
+  };
+
   // Selección de jugador oponente (para pedirle que revele un secreto)
   const [selectedOpponentId, setSelectedOpponentId] = useState(null);
+  const [showConfirmRevealRequest, setShowConfirmRevealRequest] = useState(false);
 
   const handleSelectOpponent = (opponentId) => {
     setSelectedOpponentId((prev) => (String(prev) === String(opponentId) ? null : opponentId));
+  };
+
+  const handleRequestReveal = () => {
+    if (!selectedOpponentId) return;
+    setShowConfirmRevealRequest(true);
+  };
+
+  const handleConfirmRevealRequest = async () => {
+    if (!selectedOpponentId) return;
+    
+    // Aquí irá la llamada al backend cuando esté lista
+    const selectedOpponent = opponents.find(p => String(p.id) === String(selectedOpponentId));
+    console.log("Pidiendo revelar secreto a:", selectedOpponent?.name ?? selectedOpponentId);
+    
+    // TODO: llamar endpoint para pedir revelar secreto
+    // await secretService.requestReveal({ game_id: gameId, target_player_id: selectedOpponentId });
+    
+    alert(`Solicitud enviada a ${selectedOpponent?.name ?? 'jugador'} para revelar un secreto`);
+    
+    setShowConfirmRevealRequest(false);
+    setSelectedOpponentId(null);
   };
 
   // Wrap original onDescartar to increment discardVersion after success
@@ -288,6 +367,113 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   selectedPlayerId={selectedOpponentId}
                 />
               ))}
+            </div>
+          )}
+
+          {/* Contenedor de botones flotantes */}
+          {(selectedMySecretIndex !== null || selectedOpponentSecret || selectedOpponentId) && (
+            <div
+              style={{
+                position: "absolute",
+                bottom: 20,
+                left: "50%",
+                transform: "translateX(-50%)",
+                display: "flex",
+                gap: 12,
+                zIndex: 1000,
+              }}
+            >
+              {/* Botón: Revelar mi Secreto */}
+              {selectedMySecretIndex !== null && (
+                <button
+                  onClick={handleRevealMySecret}
+                  style={{
+                    padding: "10px 18px",
+                    background: "linear-gradient(135deg, #1e88e5, #1565c0)",
+                    color: "white",
+                    border: "2px solid rgba(30, 136, 229, 0.5)",
+                    borderRadius: "10px",
+                    cursor: "pointer",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
+                    transition: "all 0.2s",
+                    whiteSpace: "nowrap",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.boxShadow = "0 6px 16px rgba(30, 136, 229, 0.6)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(30, 136, 229, 0.4)";
+                  }}
+                >
+                  Revelar mi Secreto
+                </button>
+              )}
+
+              {/* Botón: Revelar Secreto de Rival */}
+              {selectedOpponentSecret && (
+                <button
+                  onClick={handleRevealOpponentSecret}
+                  style={{
+                    padding: "10px 18px",
+                    background: "linear-gradient(135deg, #1e88e5, #1565c0)",
+                    color: "white",
+                    border: "2px solid rgba(30, 136, 229, 0.5)",
+                    borderRadius: "10px",
+                    cursor: "pointer",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
+                    transition: "all 0.2s",
+                    whiteSpace: "nowrap",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.boxShadow = "0 6px 16px rgba(30, 136, 229, 0.6)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(30, 136, 229, 0.4)";
+                  }}
+                >
+                  Revelar Secreto de {
+                    opponents.find(p => String(p.id) === String(selectedOpponentSecret?.opponentId))?.name ?? "Rival"
+                  }
+                </button>
+              )}
+
+              {/* Botón: Seleccionar Jugador */}
+              {selectedOpponentId && (
+                <button
+                  onClick={handleRequestReveal}
+                  style={{
+                    padding: "10px 18px",
+                    background: "linear-gradient(135deg, #1e88e5, #1565c0)",
+                    color: "white",
+                    border: "2px solid rgba(30, 136, 229, 0.5)",
+                    borderRadius: "10px",
+                    cursor: "pointer",
+                    fontSize: "14px",
+                    fontWeight: 600,
+                    boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
+                    transition: "all 0.2s",
+                    whiteSpace: "nowrap",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px)";
+                    e.currentTarget.style.boxShadow = "0 6px 16px rgba(30, 136, 229, 0.6)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = "translateY(0)";
+                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(30, 136, 229, 0.4)";
+                  }}
+                >
+                  Seleccionar Jugador
+                </button>
+              )}
             </div>
           )}
 
@@ -467,6 +653,244 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               playerId={playerId}
               onClose={() => setShowSecretsManager(false)}
             />
+          )}
+
+          {/* Modal de confirmación: Revelar mi secreto */}
+          {showConfirmRevealMySecret && (
+            <div
+              onClick={() => setShowConfirmRevealMySecret(false)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0, 0, 0, 0.75)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 150,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#2b0a0a",
+                  color: "white",
+                  padding: "30px",
+                  borderRadius: "12px",
+                  border: "2px solid #8b0000",
+                  maxWidth: "500px",
+                  textAlign: "center",
+                  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
+                }}
+              >
+                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                  ¿Revelar tu secreto?
+                </h3>
+                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                  ¿Estás seguro de que quieres revelar tu secreto{" "}
+                  <strong>
+                    {mySecrets[selectedMySecretIndex]}
+                  </strong>
+                  ?
+                </p>
+                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                  <button
+                    onClick={handleConfirmRevealMySecret}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#28a745",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#218838")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#28a745")}
+                  >
+                    Sí, revelar
+                  </button>
+                  <button
+                    onClick={() => setShowConfirmRevealMySecret(false)}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#6c757d",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal de confirmación: Revelar secreto específico de rival */}
+          {showConfirmRevealOpponentSecret && selectedOpponentSecret && (
+            <div
+              onClick={() => setShowConfirmRevealOpponentSecret(false)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0, 0, 0, 0.75)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 150,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#2b0a0a",
+                  color: "white",
+                  padding: "30px",
+                  borderRadius: "12px",
+                  border: "2px solid #8b0000",
+                  maxWidth: "500px",
+                  textAlign: "center",
+                  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
+                }}
+              >
+                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                  ¿Revelar secreto del rival?
+                </h3>
+                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                  ¿Estás seguro de que quieres revelar el secreto{" "}
+                  <strong>#{selectedOpponentSecret.index + 1}</strong> de{" "}
+                  <strong>
+                    {opponents.find(p => String(p.id) === String(selectedOpponentSecret.opponentId))?.name ?? "este jugador"}
+                  </strong>
+                  ?
+                </p>
+                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                  <button
+                    onClick={handleConfirmRevealOpponentSecret}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#28a745",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#218838")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#28a745")}
+                  >
+                    Sí, revelar
+                  </button>
+                  <button
+                    onClick={() => setShowConfirmRevealOpponentSecret(false)}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#6c757d",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal de confirmación: Pedir revelar secreto */}
+          {showConfirmRevealRequest && (
+            <div
+              onClick={() => setShowConfirmRevealRequest(false)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0, 0, 0, 0.75)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 150,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#2b0a0a",
+                  color: "white",
+                  padding: "30px",
+                  borderRadius: "12px",
+                  border: "2px solid #8b0000",
+                  maxWidth: "500px",
+                  textAlign: "center",
+                  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
+                }}
+              >
+                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                  ¿Estás seguro?
+                </h3>
+                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                  ¿Quieres pedirle a{" "}
+                  <strong>
+                    {opponents.find((p) => String(p.id) === String(selectedOpponentId))?.name ?? "este jugador"}
+                  </strong>{" "}
+                  que revele uno de sus secretos?
+                </p>
+                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                  <button
+                    onClick={handleConfirmRevealRequest}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#28a745",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#218838")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#28a745")}
+                  >
+                    Sí, pedir revelar
+                  </button>
+                  <button
+                    onClick={() => setShowConfirmRevealRequest(false)}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#6c757d",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
         </div>
