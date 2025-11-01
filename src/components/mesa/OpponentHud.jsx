@@ -12,6 +12,9 @@ export default function OpponentHud({
   // selección hacia arriba
   onSecretSelect = null,
   selectedSecret = null, // { opponentId, index }
+  // selección de jugador completo
+  onPlayerSelect = null,
+  selectedPlayerId = null,
 }) {
   // --- MODO GROUP: si viene un array de players, delega a OpponentBox por cada uno
   if (Array.isArray(players) && players.length > 0) {
@@ -29,6 +32,8 @@ export default function OpponentHud({
                 ? selectedSecret.index
                 : null
             }
+            onPlayerSelect={onPlayerSelect}
+            isPlayerSelected={selectedPlayerId != null && String(selectedPlayerId) === String(p?.id)}
           />
         ))}
       </div>
@@ -48,6 +53,8 @@ export default function OpponentHud({
             ? selectedSecret.index
             : null
         }
+        onPlayerSelect={onPlayerSelect}
+        isPlayerSelected={selectedPlayerId != null && String(selectedPlayerId) === String(player?.id)}
       />
     );
   }

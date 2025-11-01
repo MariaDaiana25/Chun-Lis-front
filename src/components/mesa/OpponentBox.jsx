@@ -10,6 +10,9 @@ export default function OpponentBox({
   // selección
   selectedIndex = null,
   onSecretSelect = null,
+  // selección del jugador completo
+  isPlayerSelected = false,
+  onPlayerSelect = null,
 }) {
   const innerRot = -rot;
 
@@ -103,7 +106,24 @@ export default function OpponentBox({
 
       <div
         className="name-tag"
-        style={{ transform: `rotate(${innerRot}deg)`, marginTop: 6, fontSize: 12, whiteSpace: "nowrap" }}
+        style={{
+          transform: `rotate(${innerRot}deg)`,
+          marginTop: 6,
+          fontSize: 12,
+          whiteSpace: "nowrap",
+          cursor: onPlayerSelect ? "pointer" : "default",
+          padding: "4px 8px",
+          borderRadius: 6,
+          background: isPlayerSelected ? "rgba(255, 215, 0, 0.3)" : "transparent",
+          border: isPlayerSelected ? "2px solid gold" : "2px solid transparent",
+          transition: "all 120ms ease",
+          fontWeight: isPlayerSelected ? 600 : 400,
+        }}
+        onClick={() => {
+          if (typeof onPlayerSelect === "function") {
+            onPlayerSelect(player?.id ?? player?.player_id ?? player?.uid ?? null);
+          }
+        }}
       >
         {player?.name ?? "Jugador"}
       </div>
