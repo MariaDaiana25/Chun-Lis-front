@@ -74,6 +74,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // Lista de jugadores de la partida (se carga desde el backend)
   const [playersList, setPlayersList] = useState([]);
+  // selección de secreto de oponente
+  const [selectedOpponentSecret, setSelectedOpponentSecret] = useState(null); // { opponentId, index }
 
   useEffect(() => {
     if (!showSets) return;
@@ -162,6 +164,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     }
   }, [playersList, playerId]);
 
+  const handleSelectOpponentSecret = (opponentId, index) => {
+    setSelectedOpponentSecret((prev) => {
+      // toggle si vuelven a hacer click en el mismo
+      if (prev && String(prev.opponentId) === String(opponentId) && prev.index === index) {
+        return null;
+      }
+      return { opponentId, index };
+    });
+  };
+
   // Wrap original onDescartar to increment discardVersion after success
   const handleDescartar = async () => {
     const serverIds = selected
@@ -236,33 +248,32 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             discardVersion={discardVersion}
           />
 
-          {/* Rivales: renderizar según playersList alrededor de la mesa */}
-          {opponents.length > 0 &&
-            opponents.map((p, idx) => {
-              const total = opponents.length;
-              const angle = (360 / total) * idx;
-              const radius = 33;
-              const rad = ((angle - 90) * Math.PI) / 180;
-              const dx = Math.round(radius * Math.cos(rad));
-              const dy = Math.round(radius * Math.sin(rad));
-              const rot = angle;
-
-              return (
-                <div
+          {/* Rivales: fila horizontal fija en la parte superior */}
+          {opponents.length > 0 && (
+            <div
+              style={{
+                position: "absolute",
+                top: 12,
+                left: "50%",
+                transform: "translateX(-50%)",
+                display: "flex",
+                gap: 24,
+                alignItems: "flex-start",
+                zIndex: 5,
+              }}
+            >
+              {opponents.map((p, idx) => (
+                <OpponentHud
                   key={p.id ?? idx}
-                  style={{
-                    position: "absolute",
-                    left: "50%",
-                    top: "50%",
-                    transform: `translate(-50%, -50%) translate(${dx}vmin, ${dy}vmin) rotate(${rot}deg)`,
-                  }}
-                >
-                  {/* pasa player completo y, opcionalmente, name */}
-<OpponentHud player={p} rot={rot} isTurn={p.name === currentPlayerName} unrevealedFront={false} />
-
-                </div>
-              );
-            })}
+                  player={p}
+                  rot={0}
+                  isTurn={p.name === currentPlayerName}
+                  onSecretSelect={handleSelectOpponentSecret}
+                  selectedSecret={selectedOpponentSecret}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Mano del jugador */}
           <PlayerHand
@@ -286,10 +297,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             disableEndTurn={disableEndTurn}
           />
 
-          <TurnBadge
-            currentPlayerName={currentPlayerName}
-            isMyTurn={isMyTurn}
-          />
+
 
           {showTurnEnded && (
             <div className="turn-ended-overlay">

@@ -2,7 +2,6 @@ import OpponentBox from "./OpponentBox.jsx";
 
 // imágenes para fallback del modo single
 import secretFront from "../../assets/cards/05-secret_front.png";
-import secretBack from "../../assets/cards/06-secret_back.png";
 
 export default function OpponentHud({
   players = null,     // array de jugadores (modo group)
@@ -10,14 +9,27 @@ export default function OpponentHud({
   name,               // compat: nombre suelto
   rot = 0,
   isTurn = false,
+  // selección hacia arriba
+  onSecretSelect = null,
+  selectedSecret = null, // { opponentId, index }
 }) {
   // --- MODO GROUP: si viene un array de players, delega a OpponentBox por cada uno
   if (Array.isArray(players) && players.length > 0) {
     return (
       <div className="opp-hud-group" style={{ display: "flex", gap: 16, alignItems: "flex-start" }}>
         {players.map((p, idx) => (
-          <OpponentBox player={player} rot={rot} isTurn={isTurn} unrevealedFront={unrevealedFront} />
-          
+          <OpponentBox
+            key={p?.id ?? idx}
+            player={p}
+            rot={rot}
+            isTurn={isTurn}
+            onSecretSelect={onSecretSelect}
+            selectedIndex={
+              selectedSecret && String(selectedSecret.opponentId) === String(p?.id)
+                ? selectedSecret.index
+                : null
+            }
+          />
         ))}
       </div>
     );
@@ -30,6 +42,12 @@ export default function OpponentHud({
         player={player}
         rot={rot}
         isTurn={isTurn}
+        onSecretSelect={onSecretSelect}
+        selectedIndex={
+          selectedSecret && String(selectedSecret.opponentId) === String(player?.id)
+            ? selectedSecret.index
+            : null
+        }
       />
     );
   }

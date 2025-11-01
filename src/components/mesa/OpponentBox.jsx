@@ -7,6 +7,9 @@ export default function OpponentBox({
   player = {},
   rot = 0,
   isTurn = false,
+  // selección
+  selectedIndex = null,
+  onSecretSelect = null,
 }) {
   const innerRot = -rot;
 
@@ -75,12 +78,23 @@ export default function OpponentBox({
               height={80}
               style={{
                 borderRadius: 6,
-                boxShadow: "0 2px 6px rgba(0,0,0,0.14)",
+                boxShadow:
+                  selectedIndex === i
+                    ? "0 8px 16px rgba(0,0,0,0.35)"
+                    : "0 2px 6px rgba(0,0,0,0.14)",
                 objectFit: "cover",
                 background: "rgba(0,0,0,0.15)",
+                cursor: onSecretSelect ? "pointer" : "default",
+                transform: selectedIndex === i ? "translateY(-10px) scale(1.03)" : "translateY(0) scale(1)",
+                transition: "transform 120ms ease, box-shadow 120ms ease",
               }}
               onError={(e) => {
                 e.currentTarget.src = revealed ? secretBack : secretFront; 
+              }}
+              onClick={() => {
+                if (typeof onSecretSelect === "function") {
+                  onSecretSelect(player?.id ?? player?.player_id ?? player?.uid ?? null, i);
+                }
               }}
             />
           );
