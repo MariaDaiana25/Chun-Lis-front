@@ -26,6 +26,10 @@ export default function PlayerHand({
   loading = false,
   errorText = "",
   isMyTurn = true,
+  
+  // Props para selección de secretos propios
+  onSecretSelect = null,
+  selectedSecretIndex = null,
 }) {
   // Función auxiliar para elegir imagen del secreto
   const pickSecretImg = (secret) => {
@@ -66,7 +70,21 @@ export default function PlayerHand({
             style={{
               margin: "0 4px",
               borderRadius: "8px",
-              boxShadow: "0 2px 8px rgba(0,0,0,0.18)",
+              boxShadow:
+                selectedSecretIndex === i
+                  ? "0 8px 16px rgba(0,0,0,0.35)"
+                  : "0 2px 8px rgba(0,0,0,0.18)",
+              cursor: onSecretSelect ? "pointer" : "default",
+              transform:
+                selectedSecretIndex === i
+                  ? "translateY(-12px) scale(1.05)"
+                  : "translateY(0) scale(1)",
+              transition: "transform 120ms ease, box-shadow 120ms ease",
+            }}
+            onClick={() => {
+              if (typeof onSecretSelect === "function") {
+                onSecretSelect(i);
+              }
             }}
           />
         ))}

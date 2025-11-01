@@ -174,6 +174,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     });
   };
 
+  // Selección de secreto propio (para revelar cuando el rival te lo pida)
+  const [selectedMySecretIndex, setSelectedMySecretIndex] = useState(null);
+  
+  const handleSelectMySecret = (index) => {
+    setSelectedMySecretIndex((prev) => (prev === index ? null : index));
+  };
+
   // Wrap original onDescartar to increment discardVersion after success
   const handleDescartar = async () => {
     const serverIds = selected
@@ -295,6 +302,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             disablePass={false}
             disableDiscard={disableDiscard}
             disableEndTurn={disableEndTurn}
+            onSecretSelect={handleSelectMySecret}
+            selectedSecretIndex={selectedMySecretIndex}
           />
 
 
