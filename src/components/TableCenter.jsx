@@ -38,7 +38,7 @@ export default function TableCenter({
   return (
     <div
       style={{
-        border: "2px solid rgba(2, 9, 200, 1)",
+        //border: "2px solid rgba(2, 9, 200, 1)",
         display: "grid",
         gridTemplateColumns: "auto auto",
         gap: "24px",

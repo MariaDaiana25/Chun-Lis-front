@@ -196,9 +196,10 @@
 }
 .name-tag {
   margin-top: 6px;
-  color: #f0eade;
+  color: #ffffff;
   font-size: 12px;
-  opacity: 0.85;
+  font-weight: 700;
+  opacity: 1;
 }
 
 /* Botonera */

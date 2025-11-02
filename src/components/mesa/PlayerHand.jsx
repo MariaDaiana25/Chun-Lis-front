@@ -41,7 +41,7 @@ export default function PlayerHand({
   return (
     <div
       className="hud-bottom hud-tight"
-      style={{ border: "2px solid rgba(238, 17, 231, 1)" }}
+      //style={{ border: "2px solid rgba(238, 17, 231, 1)" }}
     >
       <div style={{ minHeight: 18, color: "#f0eade" }}>
         {loading ? "Cargando..." : errorText || ""}

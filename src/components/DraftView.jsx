@@ -48,7 +48,7 @@ export default function DraftView({
     <div
       className="draft-container"
       style={{
-        border: "2px solid rgba(9, 224, 44, 1)",
+        //border: "2px solid rgba(9, 224, 44, 1)",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",

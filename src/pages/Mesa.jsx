@@ -350,7 +350,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               <div
                 style={{
                   width: "fit-content",
-                  border: "2px solid rgba(150, 226, 8, 1)",
+                  //border: "2px solid rgba(150, 226, 8, 1)",
+                  fontSize: "14px",
                 }}
               >
                 {opponents.map((p, idx) => (
@@ -386,19 +387,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 alignItems: "start",
                 justifyContent: "center",
                 paddingTop: "12px",
-                flexGrow: "1",
+                width: "25%",
               }}
             >
               <div
                 className="mesa-cards"
                 style={{
-                  border: "2px solid rgba(232, 14, 28, 1)",
+                  //border: "2px solid rgba(232, 14, 28, 1)",
                   display: "flex",
                   flexWrap: "wrap",
                   justifyContent: "flex-start",
                   alignContent: "flex-start",
                   gap: "8px",
-                  width: "260px",
+                  width: "100%",
                   height: "100%",
                   padding: "12px",
                   background: "rgba(0,0,0,0.1)",
@@ -421,7 +422,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                         marginBottom: "8px",
                       }}
                     >
-                      <div style={{ fontWeight: "bold", marginBottom: "4px" }}>
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          marginBottom: "4px",
+                          color: "#fff",
+                        }}
+                      >
                         {set.playerName || `Jugador ${set.playerId}`}
                       </div>
                       <div
@@ -461,6 +468,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   display: "flex",
                   flexDirection: "column",
                   gap: "12px",
+                  paddingTop: "26px",
                 }}
               >
                 <TableCenter
@@ -511,10 +519,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 alignItems: "start",
                 justifyContent: "center",
                 paddingTop: "12px",
-                flexGrow: "1",
+                width: "25%",
               }}
             >
-              <p>chat zone</p>
+              <p></p>
             </aside>
           </main>
 
