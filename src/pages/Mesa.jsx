@@ -11,7 +11,9 @@ import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 import PlayedSets from "../components/mesa/PlayedSets.jsx";
 import SecretsManager from "../components/SecretsManager.jsx";
+import SecretRevealNotification from "../components/mesa/SecretRevealNotification.jsx";
 import secretService from "../services/secretService.js";
+import WSService from "../services/WSService.js";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -78,6 +80,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // selección de secreto de oponente
   const [selectedOpponentSecret, setSelectedOpponentSecret] = useState(null); // { opponentId, index }
 
+  // Estado para la notificación de secreto revelado
+  const [revealNotification, setRevealNotification] = useState(null); // { playerName, secret }
+
   useEffect(() => {
     if (!showSets) return;
     const onKey = (e) => e.key === "Escape" && setShowSets(false);
@@ -115,6 +120,107 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
   }, [gameId, playerId]);
 
+  // Conectar WebSocket y escuchar eventos de secretos revelados
+  useEffect(() => {
+    if (!gameId) return;
+
+    console.log("🔌 Conectando WebSocket para gameId:", gameId);
+    // Conectar WebSocket
+    WSService.connect(gameId);
+
+    // Escuchar evento de secreto revelado
+    const handleSecretRevealed = (data) => {
+      console.log("🎭 EVENTO RECIBIDO - Secreto revelado:", data);
+      
+      // Actualizar la lista de jugadores para reflejar el cambio
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.player_id)) {
+            // Actualizar el jugador que reveló el secreto
+            const updatedPlayer = { ...p };
+            
+            // Asegurar que existe el array de secrets
+            if (!Array.isArray(updatedPlayer.secrets)) {
+              // Si no existe, crear un array basado en secretsCount
+              const count = updatedPlayer.secretsCount || 3;
+              updatedPlayer.secrets = Array.from({ length: count }, (_, idx) => ({
+                revealed: false,
+                value: null
+              }));
+            }
+            
+            // Marcar el secreto en el índice como revelado
+            if (data.secret_index !== null && data.secret_index !== undefined) {
+              updatedPlayer.secrets = updatedPlayer.secrets.map((secret, idx) => {
+                if (idx === data.secret_index) {
+                  // Crear un objeto con el secreto revelado
+                  return {
+                    revealed: true,
+                    is_revealed: true,
+                    visible: true,
+                    status: 'revealed',
+                    type: data.secret,
+                    value: data.secret,
+                    code: data.secret,
+                    name: data.secret
+                  };
+                }
+                return secret;
+              });
+            }
+            
+            console.log("✅ Jugador actualizado:", updatedPlayer);
+            return updatedPlayer;
+          }
+          return p;
+        });
+      });
+      
+      // Forzar recarga de jugadores desde el backend para sincronizar
+      setTimeout(async () => {
+        try {
+          const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          const res = await fetch(`${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`, {
+            headers: { "X-Player-Id": String(playerId) },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            setPlayersList(Array.isArray(data) ? data : []);
+            console.log("🔄 Lista de jugadores actualizada desde backend");
+          }
+        } catch (e) {
+          console.warn("Error al recargar jugadores:", e);
+        }
+      }, 500);
+      
+      // Mostrar notificación visual con animación
+      setRevealNotification({
+        playerName: data.player_name,
+        secret: data.secret
+      });
+    };
+
+    WSService.on('secret_revealed', handleSecretRevealed);
+
+    // Debug: escuchar evento de conexión
+    const handleConnected = () => {
+      console.log("✅ WebSocket conectado exitosamente");
+    };
+    const handleDisconnected = () => {
+      console.log("❌ WebSocket desconectado");
+    };
+    
+    WSService.on('connected', handleConnected);
+    WSService.on('disconnected', handleDisconnected);
+
+    // Cleanup
+    return () => {
+      WSService.off('secret_revealed', handleSecretRevealed);
+      WSService.off('connected', handleConnected);
+      WSService.off('disconnected', handleDisconnected);
+    };
+  }, [gameId]);
+
   const toggle = (uid) =>
     setSelected((prev) =>
       prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
@@ -143,7 +249,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setSetToAddCard(null);
     } catch (err) {
       console.error("Error al agregar carta:", err);
-      alert("No se pudo agregar la carta al set.");
     }
   };
 
@@ -235,11 +340,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         if (prev.includes(selectedMySecretIndex)) return prev;
         return [...prev, selectedMySecretIndex];
       });
-      
-      alert(`Has revelado tu secreto: ${resp?.revealed_secret ?? secretToReveal}`);
     } catch (err) {
       console.error("Error al revelar secreto:", err);
-      alert(`No se pudo revelar el secreto: ${err?.message || 'Error'}`);
     }
     
     setShowConfirmRevealMySecret(false);
@@ -291,11 +393,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           return prev;
         }
       });
-
-      alert(`Se reveló el secreto ${index + 1} de ${opponent?.name ?? 'rival'}: ${resp?.revealed_secret ?? ''}`);
     } catch (err) {
       console.error("Error al revelar secreto del rival:", err);
-      alert(`No se pudo revelar el secreto: ${err?.message || 'Error'}`);
     }
     
     setShowConfirmRevealOpponentSecret(false);
@@ -330,7 +429,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       console.log("Respuesta seleccionar jugador:", resp);
     } catch (err) {
       console.error("Error al seleccionar jugador:", err);
-      alert(`No se pudo seleccionar al jugador: ${err?.message || 'Error'}`);
     }
     
     setShowConfirmRevealRequest(false);
@@ -966,6 +1064,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
         </div>
       </div>
+
+      {/* Notificación de secreto revelado */}
+      {revealNotification && (
+        <SecretRevealNotification
+          playerName={revealNotification.playerName}
+          secret={revealNotification.secret}
+          onComplete={() => setRevealNotification(null)}
+        />
+      )}
     </div>
   );
 }
