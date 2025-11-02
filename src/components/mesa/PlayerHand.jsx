@@ -30,6 +30,8 @@ export default function PlayerHand({
   // Props para selección de secretos propios
   onSecretSelect = null,
   selectedSecretIndex = null,
+  // Array de índices de secretos revelados
+  revealedSecretIndexes = [],
 }) {
   // Función auxiliar para elegir imagen del secreto
   const pickSecretImg = (secret) => {
@@ -60,34 +62,67 @@ export default function PlayerHand({
       </div>
 
       <div className="secrets">
-        {secrets.map((secret, i) => (
-          <img
-            key={i}
-            src={showOwnSecrets ? pickSecretImg(secret) : secretBack}
-            alt={`Secreto ${i + 1}`}
-            width={64}
-            height={94}
-            style={{
-              margin: "0 4px",
-              borderRadius: "8px",
-              boxShadow:
-                selectedSecretIndex === i
-                  ? "0 8px 16px rgba(0,0,0,0.35)"
-                  : "0 2px 8px rgba(0,0,0,0.18)",
-              cursor: onSecretSelect ? "pointer" : "default",
-              transform:
-                selectedSecretIndex === i
-                  ? "translateY(-12px) scale(1.05)"
-                  : "translateY(0) scale(1)",
-              transition: "transform 120ms ease, box-shadow 120ms ease",
-            }}
-            onClick={() => {
-              if (typeof onSecretSelect === "function") {
-                onSecretSelect(i);
-              }
-            }}
-          />
-        ))}
+        {secrets.map((secret, i) => {
+          const isRevealed = Array.isArray(revealedSecretIndexes) && revealedSecretIndexes.includes(i);
+          return (
+            <div
+              key={i}
+              style={{
+                position: "relative",
+                display: "inline-block",
+                margin: "0 4px",
+              }}
+            >
+              <img
+                src={showOwnSecrets ? pickSecretImg(secret) : secretBack}
+                alt={`Secreto ${i + 1}`}
+                width={64}
+                height={94}
+                style={{
+                  borderRadius: "8px",
+                  boxShadow:
+                    selectedSecretIndex === i
+                      ? "0 8px 16px rgba(0,0,0,0.35)"
+                      : "0 2px 8px rgba(0,0,0,0.18)",
+                  cursor: onSecretSelect && !isRevealed ? "pointer" : "default",
+                  transform:
+                    selectedSecretIndex === i
+                      ? "translateY(-12px) scale(1.05)"
+                      : "translateY(0) scale(1)",
+                  transition: "transform 120ms ease, box-shadow 120ms ease",
+                  filter: isRevealed ? "brightness(1.2)" : "none",
+                  opacity: isRevealed ? 0.9 : 1,
+                }}
+                onClick={() => {
+                  if (typeof onSecretSelect === "function" && !isRevealed) {
+                    onSecretSelect(i);
+                  }
+                }}
+              />
+              {isRevealed && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "50%",
+                    left: "50%",
+                    transform: "translate(-50%, -50%)",
+                    width: "40px",
+                    height: "40px",
+                    background: "rgba(0, 0, 0, 0.7)",
+                    borderRadius: "50%",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    pointerEvents: "none",
+                    border: "2px solid rgba(255, 215, 0, 0.8)",
+                  }}
+                >
+                  <span style={{ fontSize: "24px", color: "gold" }}>👁️</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
 
       <div className="controls" style={{ gap: 8 }}>
