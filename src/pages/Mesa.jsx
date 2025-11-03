@@ -203,10 +203,18 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         }
       }, 500);
       
+      // Detectar si es cómplice
+      const isAccomplice = data.secret && (
+        data.secret.toLowerCase().includes("accomplice") ||
+        data.secret === "You're the Accomplice!" ||
+        data.secret === "You're the Accomplice!!"
+      );
+      
       // Mostrar notificación visual con animación
       setRevealNotification({
         playerName: data.player_name,
-        secret: data.secret
+        secret: data.secret,
+        isAccomplice: isAccomplice
       });
     };
 
@@ -1175,6 +1183,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           playerName={revealNotification.playerName}
           secret={revealNotification.secret}
           isMurderer={revealNotification.isMurderer}
+          isAccomplice={revealNotification.isAccomplice}
           onComplete={() => setRevealNotification(null)}
         />
       )}
