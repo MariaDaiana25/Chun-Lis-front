@@ -140,8 +140,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de secreto revelado
     const handleSecretRevealed = (data) => {
-      console.log("🎭 EVENTO RECIBIDO - Secreto revelado:", data);
-      
       // Actualizar la lista de jugadores para reflejar el cambio
       setPlayersList((prevList) => {
         return prevList.map((p) => {
@@ -179,7 +177,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               });
             }
             
-            console.log("✅ Jugador actualizado:", updatedPlayer);
             return updatedPlayer;
           }
           return p;
@@ -196,10 +193,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           if (res.ok) {
             const data = await res.json();
             setPlayersList(Array.isArray(data) ? data : []);
-            console.log("🔄 Lista de jugadores actualizada desde backend");
           }
         } catch (e) {
-          console.warn("Error al recargar jugadores:", e);
+          // Silently fail
         }
       }, 500);
       
@@ -220,7 +216,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de asesino revelado
     const handleMurdererRevealed = async (data) => {
-      console.log("💀 ASESINO REVELADO:", data);
       setMurdererRevealed(true);
       setMurdererName(data.player_name);
       
@@ -281,21 +276,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             }
           });
           
-          if (response.ok) {
-            console.log("✅ Llamada a finish-game exitosa");
-            // El evento game_finished llegará por WebSocket
-          } else {
-            console.error("❌ Error al llamar finish-game:", response.status);
-          }
+          // El evento game_finished llegará por WebSocket
         } catch (error) {
-          console.error("❌ Error en la llamada a finish-game:", error);
+          // Silently fail
         }
       }, 5000);
     };
 
     // Escuchar evento de juego finalizado
     const handleGameFinished = (data) => {
-      console.log("🏁 JUEGO FINALIZADO:", data);
       
       // Actualizar estados locales para el overlay
       setShowEndOverlay(true);
@@ -309,24 +298,26 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar actualizaciones del draft por WebSocket
     const handleDraftUpdated = (data) => {
-      console.log("🎴 DRAFT ACTUALIZADO por WebSocket:", data);
-      console.log("   - Draft recibido:", data.draft);
-      console.log("   - Cantidad de cartas:", data.draft?.length);
       if (data.draft) {
         const normalized = normalizeCards(data.draft);
-        console.log("   - Cartas normalizadas:", normalized);
         setDraftCards(normalized);
-        console.log("   ✅ Draft actualizado localmente");
-      } else {
-        console.warn("   ⚠️ No hay draft en el evento");
       }
     };
 
     // Escuchar actualizaciones de sets jugados por WebSocket
     const handleSetUpdated = (data) => {
-      console.log("📚 SET ACTUALIZADO por WebSocket:", data);
-      // Recargar los sets desde el servidor
       refreshPlayedSets();
+    };
+
+    // Escuchar cuando se roba un set
+    const handleSetStolen = (data) => {
+      refreshPlayedSets();
+    };
+
+    // Escuchar cuando se descartan cartas
+    const handleDiscardCards = (data) => {
+      // Incrementar discardVersion para que TableCenter recargue las cartas descartadas
+      setDiscardVersion((v) => v + 1);
     };
 
     WSService.on('secret_revealed', handleSecretRevealed);
@@ -336,17 +327,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on('set_played', handleSetUpdated);
     WSService.on('set_added_to', handleSetUpdated);
     WSService.on('set_added_by_ariadne', handleSetUpdated);
-
-    // Debug: escuchar evento de conexión
-    const handleConnected = () => {
-      console.log("✅ WebSocket conectado exitosamente");
-    };
-    const handleDisconnected = () => {
-      console.log("❌ WebSocket desconectado");
-    };
-    
-    WSService.on('connected', handleConnected);
-    WSService.on('disconnected', handleDisconnected);
+    WSService.on('set_stolen', handleSetStolen);
+    WSService.on('discard_cards', handleDiscardCards);
 
     // Cleanup
     return () => {
@@ -357,8 +339,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off('set_played', handleSetUpdated);
       WSService.off('set_added_to', handleSetUpdated);
       WSService.off('set_added_by_ariadne', handleSetUpdated);
-      WSService.off('connected', handleConnected);
-      WSService.off('disconnected', handleDisconnected);
+      WSService.off('set_stolen', handleSetStolen);
+      WSService.off('discard_cards', handleDiscardCards);
     };
   }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
 
