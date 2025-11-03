@@ -66,8 +66,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     showTurnEnded,
   } = state;
 
-  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet } = actions;
-  const { HAND_TARGET } = helpers;
+  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet, refreshPlayedSets, setDraftCards } = actions;
+  const { HAND_TARGET, normalizeCards } = helpers;
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
   const [showSets, setShowSets] = useState(false);
@@ -307,9 +307,35 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setRevealNotification(null);
     };
 
+    // Escuchar actualizaciones del draft por WebSocket
+    const handleDraftUpdated = (data) => {
+      console.log("🎴 DRAFT ACTUALIZADO por WebSocket:", data);
+      console.log("   - Draft recibido:", data.draft);
+      console.log("   - Cantidad de cartas:", data.draft?.length);
+      if (data.draft) {
+        const normalized = normalizeCards(data.draft);
+        console.log("   - Cartas normalizadas:", normalized);
+        setDraftCards(normalized);
+        console.log("   ✅ Draft actualizado localmente");
+      } else {
+        console.warn("   ⚠️ No hay draft en el evento");
+      }
+    };
+
+    // Escuchar actualizaciones de sets jugados por WebSocket
+    const handleSetUpdated = (data) => {
+      console.log("📚 SET ACTUALIZADO por WebSocket:", data);
+      // Recargar los sets desde el servidor
+      refreshPlayedSets();
+    };
+
     WSService.on('secret_revealed', handleSecretRevealed);
     WSService.on('murderer_revealed', handleMurdererRevealed);
     WSService.on('game_finished', handleGameFinished);
+    WSService.on('draft_updated', handleDraftUpdated);
+    WSService.on('set_played', handleSetUpdated);
+    WSService.on('set_added_to', handleSetUpdated);
+    WSService.on('set_added_by_ariadne', handleSetUpdated);
 
     // Debug: escuchar evento de conexión
     const handleConnected = () => {
@@ -327,10 +353,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off('secret_revealed', handleSecretRevealed);
       WSService.off('murderer_revealed', handleMurdererRevealed);
       WSService.off('game_finished', handleGameFinished);
+      WSService.off('draft_updated', handleDraftUpdated);
+      WSService.off('set_played', handleSetUpdated);
+      WSService.off('set_added_to', handleSetUpdated);
+      WSService.off('set_added_by_ariadne', handleSetUpdated);
       WSService.off('connected', handleConnected);
       WSService.off('disconnected', handleDisconnected);
     };
-  }, [gameId, playerId]);
+  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
 
   const toggle = (uid) =>
     setSelected((prev) =>
