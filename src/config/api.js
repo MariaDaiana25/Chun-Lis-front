@@ -8,7 +8,9 @@ const API_CONFIG = {
       CREATE: "/game/create-game",
       JOIN: "/game/join-game",
       LIST: "/game/list-games",
-      START: "/game/start-game/{game_id}",
+      START: "/game/start-game/{game_id}",   // ← usa {game_id}
+      QUIT_GUEST: (gameId) => `/game/${gameId}/leave`,
+      FINISH_OWNER: (gameId) => `/game/${gameId}/cancel`,
       END_TURN: "/game/end-turn",
       SETS: (gameId) => `/game/${gameId}/sets`,
       PLAY_SET: (game_id) => `/game/${game_id}/play/set`,

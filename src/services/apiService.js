@@ -136,6 +136,41 @@ export const gameService = {
     }
   },
 
+  async finishGame ({gameId, playerId}) {
+    const response  = await makeRequest(`/game/${gameId}/finish-game`, {
+      method: 'POST',
+      body: {
+        playerId: Number(playerId)
+      }
+    })
+    console.log("EL RESPONSE ES ", response);
+    return response;
+  },
+
+  async quitGame ({gameId, playerId}) {
+    const response = await makeRequest(`/game/${gameId}/leave`, {
+      method: 'POST',
+      body: {
+        player_id: playerId,
+        game_id: gameId,
+      }
+    })
+    console.log("El response de quitGame", response);
+    return response;
+  },
+
+  async cancelGame ({gameId, playerId}) {
+    const endpointPath = API_CONFIG.ENDPOINTS.GAME.FINISH_OWNER(gameId);
+    const urlConQuery = `${endpointPath}?host_id=${Number(playerId)}`;
+
+    const response = await makeRequest(urlConQuery, {
+      method: 'POST',
+      body: null
+    })
+    console.log("El response de cancelGame", response);
+    return response;
+  },
+
   async endTurn({ gameId, playerId }) {
     return makeRequest('/game/end-turn', {
       method: "POST",
