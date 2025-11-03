@@ -12,6 +12,7 @@ import EndOverlay from "../components/mesa/EndOverlay.jsx";
 import PlayedSets from "../components/mesa/PlayedSets.jsx";
 import SecretsManager from "../components/SecretsManager.jsx";
 import SecretRevealNotification from "../components/mesa/SecretRevealNotification.jsx";
+import RoleInfo from "../components/mesa/RoleInfo.jsx";
 import secretService from "../services/secretService.js";
 import WSService from "../services/WSService.js";
 
@@ -64,6 +65,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     draftError,
     mySecrets,
     showTurnEnded,
+    myRole,
+    murdererInfo,
+    accompliceInfo,
   } = state;
 
   const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet, refreshPlayedSets, setDraftCards } = actions;
@@ -129,6 +133,20 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       clearInterval(id);
     };
   }, [gameId, playerId]);
+
+  // Cargar secretos de todos los jugadores solo UNA VEZ cuando se detecta el rol
+  useEffect(() => {
+    let hasLoaded = false;
+    
+    if ((myRole === "murderer" || myRole === "accomplice") && playersList.length > 0 && !hasLoaded) {
+      console.log("🔍 Cargando secretos de todos los jugadores (única vez)");
+      actions.loadAllPlayersSecrets(playersList);
+      hasLoaded = true;
+    }
+    
+    // Solo depende de myRole - se ejecuta una vez cuando el rol cambia de null a murderer/accomplice
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myRole]);
 
   // Conectar WebSocket y escuchar eventos de secretos revelados
   useEffect(() => {
@@ -656,6 +674,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   selectedSecret={selectedOpponentSecret}
                   onPlayerSelect={handleSelectOpponent}
                   selectedPlayerId={selectedOpponentId}
+                  murdererInfo={murdererInfo}
+                  accompliceInfo={accompliceInfo}
                 />
               ))}
             </div>

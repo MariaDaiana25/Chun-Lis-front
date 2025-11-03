@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-// ⭐ IMPORTAR LAS IMÁGENES (ajustar ruta según tu proyecto)
 import secretBack from '../assets/cards/06-secret_back.png';
 import secretMurderer from '../assets/cards/03-secret_murderer.png';
 import secretAccomplice from '../assets/cards/04-secret_accomplice.png';
