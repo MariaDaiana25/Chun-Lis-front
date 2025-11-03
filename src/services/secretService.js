@@ -67,18 +67,22 @@ export const secretService = {
    * @param {Object} data
    * @param {number} data.player_id - ID del jugador
    * @param {string} data.game_id - ID de la partida
-   * @param {string} data.secret - Secreto a revelar
+   * @param {string} data.secret - Secreto a revelar (opcional si se usa secret_index)
+   * @param {number} data.secret_index - Índice del secreto a revelar (opcional si se usa secret)
    * @returns {Promise<Object>} Respuesta del servidor
    */
-  async reveal({ player_id, game_id, secret }) {
-    console.log(' Revelando secreto:', { player_id, game_id, secret });
+  async reveal({ player_id, game_id, secret, secret_index }) {
+    console.log(' Revelando secreto:', { player_id, game_id, secret, secret_index });
+    const body = {
+      player_id: Number(player_id),
+      game_id: String(game_id),
+    };
+    if (secret != null) body.secret = String(secret);
+    if (secret_index != null) body.secret_index = Number(secret_index);
+    
     return makeRequest(`/game/${game_id}/secrets/reveal`, {
       method: 'POST',
-      body: {
-        player_id: Number(player_id),
-        game_id: String(game_id),
-        secret: String(secret)
-      },
+      body,
       headers: {
         'X-Player-Id': String(player_id)
       }
@@ -143,6 +147,29 @@ export const secretService = {
     console.log(' Obteniendo secretos:', { game_id, player_id });
     return makeRequest(`/game/${game_id}/secretos?player_id=${player_id}`, {
       method: 'GET',
+      headers: {
+        'X-Player-Id': String(player_id)
+      }
+    });
+  },
+
+  /**
+   * Seleccionar un jugador objetivo para realizar una acción
+   * @param {Object} data
+   * @param {string} data.game_id - ID de la partida
+   * @param {number} data.player_id - ID del jugador que realiza la selección
+   * @param {number} data.target_id - ID del jugador objetivo
+   * @returns {Promise<Object>} Respuesta del servidor
+   */
+  async selectTarget({ game_id, player_id, target_id }) {
+    console.log(' Seleccionando jugador objetivo:', { game_id, player_id, target_id });
+    return makeRequest(`/game/${game_id}/action/select-player`, {
+      method: 'POST',
+      body: {
+        game_id: String(game_id),
+        player_id: Number(player_id),
+        target_id: Number(target_id)
+      },
       headers: {
         'X-Player-Id': String(player_id)
       }
