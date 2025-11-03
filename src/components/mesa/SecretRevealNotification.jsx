@@ -4,8 +4,15 @@ import accompliceImg from '../../assets/cards/04-secret_accomplice.png';
 import secretFrontImg from '../../assets/cards/05-secret_front.png';
 import secretBackImg from '../../assets/cards/06-secret_back.png';
 
-const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
+const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice, onComplete }) => {
   const [flipped, setFlipped] = useState(false);
+
+  // Detectar si es cómplice automáticamente si no se especifica
+  const isAccompliceDetected = isAccomplice || (secret && (
+    secret.toLowerCase().includes("accomplice") || 
+    secret === "You're the Accomplice!" || 
+    secret === "You're the Accomplice!!"
+  ));
 
   useEffect(() => {
     // Iniciar animación después de un pequeño delay
@@ -13,19 +20,23 @@ const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
       setFlipped(true);
     }, 300);
 
-    // Auto-cerrar después de 3 segundos
+    // Duración según el tipo de secreto
+    let duration = 3500; // Normal
+    if (isMurderer) duration = 5000; // Asesino: 5 segundos
+    if (isAccompliceDetected) duration = 4000; // Cómplice: 4 segundos
+    
+    // Auto-cerrar después del tiempo correspondiente
     const closeTimer = setTimeout(() => {
       if (onComplete) onComplete();
-    }, 3500);
+    }, duration);
 
     return () => {
       clearTimeout(flipTimer);
       clearTimeout(closeTimer);
     };
-  }, [onComplete]);
+  }, [onComplete, isMurderer, isAccompliceDetected]);
 
   const getSecretImage = (secretText) => {
-    console.log("🎴 Secret recibido:", secretText);
     const secretStr = String(secretText || "").toLowerCase();
     
     if (secretStr.includes("murderer")) {
@@ -61,16 +72,27 @@ const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
       <div
         style={{
           marginBottom: '30px',
-          color: '#FFD700',
-          fontSize: '28px',
+          color: isMurderer ? '#FF0000' : isAccompliceDetected ? '#FF6B00' : '#FFD700',
+          fontSize: isMurderer ? '32px' : isAccompliceDetected ? '30px' : '28px',
           fontWeight: 'bold',
-          textShadow: '2px 2px 4px rgba(0,0,0,0.8)',
-          animation: 'slideDown 0.5s ease-out',
+          textShadow: isMurderer 
+            ? '0 0 10px rgba(255,0,0,0.8), 2px 2px 4px rgba(0,0,0,0.8)' 
+            : isAccompliceDetected
+            ? '0 0 10px rgba(255,107,0,0.7), 2px 2px 4px rgba(0,0,0,0.8)'
+            : '2px 2px 4px rgba(0,0,0,0.8)',
+          animation: isMurderer 
+            ? 'pulse 1s ease-in-out infinite' 
+            : isAccompliceDetected 
+            ? 'shake 0.5s ease-in-out infinite' 
+            : 'slideDown 0.5s ease-out',
         }}
       >
-        {playerName} ha revelado un secreto!
+        {isMurderer 
+          ? '¡EL ASESINO HA SIDO REVELADO!' 
+          : isAccompliceDetected 
+          ? `¡${playerName.toUpperCase()} ES EL CÓMPLICE!` 
+          : `${playerName} ha revelado un secreto!`}
       </div>
-
       <div
         style={{
           perspective: '1000px',
@@ -151,6 +173,29 @@ const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
           to {
             opacity: 1;
             transform: translateY(0);
+          }
+        }
+        
+        @keyframes pulse {
+          0%, 100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+          50% {
+            transform: scale(1.05);
+            opacity: 0.9;
+          }
+        }
+        
+        @keyframes shake {
+          0%, 100% {
+            transform: translateX(0) rotate(0deg);
+          }
+          10%, 30%, 50%, 70%, 90% {
+            transform: translateX(-5px) rotate(-1deg);
+          }
+          20%, 40%, 60%, 80% {
+            transform: translateX(5px) rotate(1deg);
           }
         }
       `}</style>

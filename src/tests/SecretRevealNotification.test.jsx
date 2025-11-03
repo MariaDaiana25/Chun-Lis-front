@@ -68,13 +68,13 @@ describe('SecretRevealNotification', () => {
     expect(image.src).toContain('06-secret_back.png');
   });
 
-  test('llama a onComplete después de 3.5 segundos', () => {
+  test('llama a onComplete después de 3.5 segundos para secretos normales', () => {
     const onCompleteMock = vi.fn();
     
     render(
       <SecretRevealNotification 
         playerName="Eve" 
-        secret="Test secret" 
+        secret="Normal secret" 
         onComplete={onCompleteMock} 
       />
     );
@@ -85,6 +85,52 @@ describe('SecretRevealNotification', () => {
     vi.advanceTimersByTime(3500);
 
     // Verificar que se llamó
+    expect(onCompleteMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('llama a onComplete después de 5 segundos para asesino', () => {
+    const onCompleteMock = vi.fn();
+    
+    render(
+      <SecretRevealNotification 
+        playerName="Murderer" 
+        secret="You're the Murderer!!" 
+        isMurderer={true}
+        onComplete={onCompleteMock} 
+      />
+    );
+
+    expect(onCompleteMock).not.toHaveBeenCalled();
+
+    // No debería llamarse a los 3.5s
+    vi.advanceTimersByTime(3500);
+    expect(onCompleteMock).not.toHaveBeenCalled();
+
+    // Debería llamarse a los 5s
+    vi.advanceTimersByTime(1500);
+    expect(onCompleteMock).toHaveBeenCalledTimes(1);
+  });
+
+  test('llama a onComplete después de 4 segundos para cómplice', () => {
+    const onCompleteMock = vi.fn();
+    
+    render(
+      <SecretRevealNotification 
+        playerName="Accomplice" 
+        secret="You're the Accomplice!" 
+        isAccomplice={true}
+        onComplete={onCompleteMock} 
+      />
+    );
+
+    expect(onCompleteMock).not.toHaveBeenCalled();
+
+    // No debería llamarse a los 3.5s
+    vi.advanceTimersByTime(3500);
+    expect(onCompleteMock).not.toHaveBeenCalled();
+
+    // Debería llamarse a los 4s
+    vi.advanceTimersByTime(500);
     expect(onCompleteMock).toHaveBeenCalledTimes(1);
   });
 
@@ -159,4 +205,20 @@ describe('SecretRevealNotification', () => {
     const overlay = container.firstChild;
     expect(overlay).toHaveStyle({ zIndex: '10000' });
   });
+
+
+  test('detecta automáticamente cómplice por texto del secreto', () => {
+    const { container } = render(
+      <SecretRevealNotification 
+        playerName="Auto Accomplice" 
+        secret="You're the Accomplice!" 
+        onComplete={vi.fn()} 
+      />
+    );
+
+    // Debería mostrar la imagen de cómplice
+    const image = screen.getByAltText(/Revealed Secret/i);
+    expect(image.src).toContain('04-secret_accomplice.png');
+  });
+
 });
