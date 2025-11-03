@@ -83,6 +83,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Estado para la notificación de secreto revelado
   const [revealNotification, setRevealNotification] = useState(null); // { playerName, secret }
 
+  // Estados para victoria por revelar asesino
+  const [murdererRevealed, setMurdererRevealed] = useState(false);
+  const [murdererName, setMurdererName] = useState(null);
+  const [victoryType, setVictoryType] = useState(null);
+  
+  // Estados locales para el overlay de finalización
+  const [showEndOverlay, setShowEndOverlay] = useState(false);
+  const [endGameWinner, setEndGameWinner] = useState(null);
+  const [endGameReason, setEndGameReason] = useState(null);
+
   useEffect(() => {
     if (!showSets) return;
     const onKey = (e) => e.key === "Escape" && setShowSets(false);
@@ -200,7 +210,98 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       });
     };
 
+    // Escuchar evento de asesino revelado
+    const handleMurdererRevealed = async (data) => {
+      console.log("💀 ASESINO REVELADO:", data);
+      setMurdererRevealed(true);
+      setMurdererName(data.player_name);
+      
+      // Actualizar el jugador en la lista para mostrar el secreto revelado
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.player_id)) {
+            const updatedPlayer = { ...p };
+            
+            if (!Array.isArray(updatedPlayer.secrets)) {
+              const count = updatedPlayer.secretsCount || 3;
+              updatedPlayer.secrets = Array.from({ length: count }, (_, idx) => ({
+                revealed: false,
+                value: null
+              }));
+            }
+            
+            if (data.secret_index !== null && data.secret_index !== undefined) {
+              updatedPlayer.secrets = updatedPlayer.secrets.map((secret, idx) => {
+                if (idx === data.secret_index) {
+                  return {
+                    revealed: true,
+                    is_revealed: true,
+                    visible: true,
+                    status: 'revealed',
+                    type: data.secret,
+                    value: data.secret,
+                    code: data.secret,
+                    name: data.secret
+                  };
+                }
+                return secret;
+              });
+            }
+            
+            return updatedPlayer;
+          }
+          return p;
+        });
+      });
+      
+      // Mostrar notificación especial
+      setRevealNotification({
+        playerName: data.player_name,
+        secret: "You're the Murderer!!",
+        isMurderer: true
+      });
+      
+      // Esperar 5 segundos para que se vea la animación, luego llamar al endpoint de finalización
+      setTimeout(async () => {
+        try {
+          const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          const response = await fetch(`${baseUrl}/game/${gameId}/finish-game`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Player-Id': String(playerId)
+            }
+          });
+          
+          if (response.ok) {
+            console.log("✅ Llamada a finish-game exitosa");
+            // El evento game_finished llegará por WebSocket
+          } else {
+            console.error("❌ Error al llamar finish-game:", response.status);
+          }
+        } catch (error) {
+          console.error("❌ Error en la llamada a finish-game:", error);
+        }
+      }, 5000);
+    };
+
+    // Escuchar evento de juego finalizado
+    const handleGameFinished = (data) => {
+      console.log("🏁 JUEGO FINALIZADO:", data);
+      
+      // Actualizar estados locales para el overlay
+      setShowEndOverlay(true);
+      setEndGameWinner(data.winner || null);
+      setEndGameReason(data.reason);
+      
+      // Limpiar estados temporales
+      setMurdererRevealed(false);
+      setRevealNotification(null);
+    };
+
     WSService.on('secret_revealed', handleSecretRevealed);
+    WSService.on('murderer_revealed', handleMurdererRevealed);
+    WSService.on('game_finished', handleGameFinished);
 
     // Debug: escuchar evento de conexión
     const handleConnected = () => {
@@ -216,10 +317,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     // Cleanup
     return () => {
       WSService.off('secret_revealed', handleSecretRevealed);
+      WSService.off('murderer_revealed', handleMurdererRevealed);
+      WSService.off('game_finished', handleGameFinished);
       WSService.off('connected', handleConnected);
       WSService.off('disconnected', handleDisconnected);
     };
-  }, [gameId]);
+  }, [gameId, playerId]);
 
   const toggle = (uid) =>
     setSelected((prev) =>
@@ -681,8 +784,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           )}
 
           <EndOverlay
-            visible={finished}
-            winner={winner}
+            visible={showEndOverlay || finished}
+            winner={endGameWinner || winner}
+            reason={endGameReason || victoryType}
             onBackToLobby={goToGameList}
           />
 
@@ -1070,6 +1174,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         <SecretRevealNotification
           playerName={revealNotification.playerName}
           secret={revealNotification.secret}
+          isMurderer={revealNotification.isMurderer}
           onComplete={() => setRevealNotification(null)}
         />
       )}

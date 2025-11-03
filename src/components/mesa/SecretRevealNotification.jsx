@@ -4,7 +4,7 @@ import accompliceImg from '../../assets/cards/04-secret_accomplice.png';
 import secretFrontImg from '../../assets/cards/05-secret_front.png';
 import secretBackImg from '../../assets/cards/06-secret_back.png';
 
-const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
+const SecretRevealNotification = ({ playerName, secret, isMurderer, onComplete }) => {
   const [flipped, setFlipped] = useState(false);
 
   useEffect(() => {
@@ -13,16 +13,20 @@ const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
       setFlipped(true);
     }, 300);
 
-    // Auto-cerrar después de 3 segundos
+    // Si es el asesino, mostrar la notificación por más tiempo (5 segundos)
+    // Si no, mantener los 3.5 segundos originales
+    const duration = isMurderer ? 5000 : 3500;
+    
+    // Auto-cerrar después del tiempo correspondiente
     const closeTimer = setTimeout(() => {
       if (onComplete) onComplete();
-    }, 3500);
+    }, duration);
 
     return () => {
       clearTimeout(flipTimer);
       clearTimeout(closeTimer);
     };
-  }, [onComplete]);
+  }, [onComplete, isMurderer]);
 
   const getSecretImage = (secretText) => {
     console.log("🎴 Secret recibido:", secretText);
@@ -61,14 +65,16 @@ const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
       <div
         style={{
           marginBottom: '30px',
-          color: '#FFD700',
-          fontSize: '28px',
+          color: isMurderer ? '#FF0000' : '#FFD700',
+          fontSize: isMurderer ? '32px' : '28px',
           fontWeight: 'bold',
-          textShadow: '2px 2px 4px rgba(0,0,0,0.8)',
-          animation: 'slideDown 0.5s ease-out',
+          textShadow: isMurderer 
+            ? '0 0 10px rgba(255,0,0,0.8), 2px 2px 4px rgba(0,0,0,0.8)' 
+            : '2px 2px 4px rgba(0,0,0,0.8)',
+          animation: isMurderer ? 'pulse 1s ease-in-out infinite' : 'slideDown 0.5s ease-out',
         }}
       >
-        {playerName} ha revelado un secreto!
+        {isMurderer ? '💀 ¡EL ASESINO HA SIDO REVELADO! 💀' : `${playerName} ha revelado un secreto!`}
       </div>
 
       <div
@@ -151,6 +157,17 @@ const SecretRevealNotification = ({ playerName, secret, onComplete }) => {
           to {
             opacity: 1;
             transform: translateY(0);
+          }
+        }
+        
+        @keyframes pulse {
+          0%, 100% {
+            transform: scale(1);
+            opacity: 1;
+          }
+          50% {
+            transform: scale(1.05);
+            opacity: 0.9;
           }
         }
       `}</style>
