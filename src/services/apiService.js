@@ -147,13 +147,11 @@ export const gameService = {
     return response;
   },
 
-  async quitGame ({gameId, playerId}) {
-    const response = await makeRequest(`/game/${gameId}/leave`, {
+async quitGame ({gameId, playerId}) {
+    const urlConQuery = `/game/${gameId}/leave?player_id=${Number(playerId)}`;
+    const response = await makeRequest(urlConQuery, {
       method: 'POST',
-      body: {
-        player_id: playerId,
-        game_id: gameId,
-      }
+      body: null
     })
     console.log("El response de quitGame", response);
     return response;
