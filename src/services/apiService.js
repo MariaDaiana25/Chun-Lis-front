@@ -147,6 +147,32 @@ export const gameService = {
     return response;
   },
 
+  async quitGame ({gameId, playerId}) {
+    const response = await makeRequest(`/game/${gameId}/leave`, {
+      method: 'POST',
+      body: {
+        player_id: playerId,
+        game_id: gameId,
+      }
+    })
+    console.log("El response de quitGame", response);
+    return response;
+  },
+
+  async cancelGame ({gameId, playerId}) {
+    // 1. Construye la URL con el host_id como query parameter
+    const endpointPath = API_CONFIG.ENDPOINTS.GAME.FINISH_OWNER(gameId);
+    const urlConQuery = `${endpointPath}?host_id=${Number(playerId)}`;
+
+    // 2. Llama a makeRequest con la nueva URL y SIN body
+    const response = await makeRequest(urlConQuery, {
+      method: 'POST',
+      body: null // <-- Importante: no enviar cuerpo JSON
+    })
+    console.log("El response de cancelGame", response);
+    return response;
+  },
+
   async endTurn({ gameId, playerId }) {
     return makeRequest('/game/end-turn', {
       method: "POST",

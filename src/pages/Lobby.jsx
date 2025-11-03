@@ -61,8 +61,15 @@ export default function Lobby () {
       setWsStatus("Error - Modo Offline");
     };
 
+    const handleGameCancelled = (data) => {
+      console.log("Partida cancelada por el host:", data.message);
+      alert("El host ha cancelado la partida. Serás redirigido.");
+      navigate("/listarpartida");
+    };
+
     WSService.on('player_joined', handlePlayerJoined);
     WSService.on('game_started', handleGameStarted);
+    WSService.on('game_cancelled', handleGameCancelled);
     WSService.on('connected', handleConnected);
     WSService.on('disconnected', handleDisconnected);
     WSService.on('error', handleError);
@@ -74,6 +81,7 @@ export default function Lobby () {
     return () => {
       WSService.off('player_joined', handlePlayerJoined);
       WSService.off('game_started', handleGameStarted);
+      WSService.off('game_cancelled', handleGameCancelled);
       WSService.off('connected', handleConnected);
       WSService.off('disconnected', handleDisconnected);
       WSService.off('error', handleError);
@@ -154,20 +162,18 @@ const handleSubmitStart = async (e) => {
       console.log("Host ha cancelado la partida...");
 
 
-      // Preparar datos exactamente como los espera el backend
-      const requestData = {
-        game_id: String(gameId),
-        host_id: parseInt(playerId)
-      };
-
-      const result = await gameService.finishGame(requestData);
+      const result = await gameService.cancelGame({
+        gameId: String(gameId),
+        playerId: parseInt(playerId),
+      });
       console.log("Partida ha sido cancelada exitosamente:", result);
+      
 
       // El WebSocket notificará a todos automáticamente
     } catch (error) {
       console.error("❌ Error al cancelar partida:", error);
     }
-  }
+  };
 
   return (
     <div className="lobby-container">
