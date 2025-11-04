@@ -871,18 +871,16 @@ function showCardPickerModal(hand = []) {
     refreshPlayedSets,
   ]);
 
+  // Reducir polling - usar WebSocket en su lugar cuando sea posible
   useEffect(() => {
     if (!gameId) return;
+    // Aumentar el intervalo de polling a 5 segundos para reducir carga
     const id = setInterval(() => {
       refreshTurnInfo();
       refreshDecksCount();
-    }, POLL_MS);
+    }, 5000); // 5 segundos en lugar de 2.5
     return () => clearInterval(id);
   }, [gameId, playerId, refreshTurnInfo, refreshDecksCount]);
-
-  // ⚠️ Polling eliminado: ahora usamos WebSocket para sets y draft
-  // Los eventos draft_updated, set_played, set_added_to, set_added_by_ariadne
-  // se manejan en Mesa.jsx
   
   // Carga inicial de sets y draft (solo una vez al inicio)
   useEffect(() => {

@@ -13,6 +13,7 @@ import PlayedSets from "../components/mesa/PlayedSets.jsx";
 import SecretsManager from "../components/SecretsManager.jsx";
 import SecretRevealNotification from "../components/mesa/SecretRevealNotification.jsx";
 import RoleInfo from "../components/mesa/RoleInfo.jsx";
+import RoleReveal from "../components/mesa/RoleReveal.jsx";
 import secretService from "../services/secretService.js";
 import WSService from "../services/WSService.js";
 
@@ -78,6 +79,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   
   //Controla el modal de secretos
   const [showSecretsManager, setShowSecretsManager] = useState(false);
+  
+  // Controla la animación de revelación de rol
+  const [showRoleReveal, setShowRoleReveal] = useState(false);
+  const [roleRevealShown, setRoleRevealShown] = useState(false);
 
   // Lista de jugadores de la partida (se carga desde el backend)
   const [playersList, setPlayersList] = useState([]);
@@ -127,7 +132,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
 
     loadPlayers();
-    const id = setInterval(loadPlayers, 5000);
+    // Aumentar intervalo a 10 segundos para reducir carga
+    const id = setInterval(loadPlayers, 10000);
     return () => {
       cancelled = true;
       clearInterval(id);
@@ -136,24 +142,47 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // Cargar secretos de todos los jugadores solo UNA VEZ cuando se detecta el rol
   useEffect(() => {
-    let hasLoaded = false;
-    
-    if ((myRole === "murderer" || myRole === "accomplice") && playersList.length > 0 && !hasLoaded) {
+    if ((myRole === "murderer" || myRole === "accomplice") && playersList.length > 0) {
       console.log("🔍 Cargando secretos de todos los jugadores (única vez)");
       actions.loadAllPlayersSecrets(playersList);
-      hasLoaded = true;
     }
-    
     // Solo depende de myRole - se ejecuta una vez cuando el rol cambia de null a murderer/accomplice
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myRole]);
+
+  // Mostrar animación de revelación de rol cuando se carga la información
+  useEffect(() => {
+    // Verificar localStorage para no mostrar si ya se mostró antes
+    const revealKey = `role_reveal_shown_${gameId}_${playerId}`;
+    const alreadyShown = localStorage.getItem(revealKey);
+    
+    console.log("🎬 Verificando animación de revelación:", {
+      myRole,
+      murdererInfo,
+      accompliceInfo,
+      alreadyShown,
+      roleRevealShown
+    });
+    
+    if (alreadyShown || roleRevealShown) {
+      return;
+    }
+    
+    if (myRole && (myRole === "murderer" || myRole === "accomplice")) {
+      // Mostrar animación siempre que tengamos el rol
+      // El componente RoleReveal manejará si mostrar o no la fase del compañero
+      console.log("✅ Mostrando animación de revelación!");
+      setShowRoleReveal(true);
+      setRoleRevealShown(true);
+      localStorage.setItem(revealKey, "true");
+    }
+    // Ahora depende también de murdererInfo y accompliceInfo para reaccionar cuando lleguen
+  }, [myRole, murdererInfo, accompliceInfo, gameId, playerId, roleRevealShown]);
 
   // Conectar WebSocket y escuchar eventos de secretos revelados
   useEffect(() => {
     if (!gameId) return;
 
-    console.log("🔌 Conectando WebSocket para gameId:", gameId);
-    // Conectar WebSocket
     WSService.connect(gameId);
 
     // Escuchar evento de secreto revelado
@@ -965,6 +994,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               gameId={gameId}
               playerId={playerId}
               onClose={() => setShowSecretsManager(false)}
+            />
+          )}
+
+          {/* Animación de revelación de rol */}
+          {showRoleReveal && (
+            <RoleReveal
+              myRole={myRole}
+              murdererInfo={murdererInfo}
+              accompliceInfo={accompliceInfo}
+              totalPlayers={playersList.length}
+              onClose={() => setShowRoleReveal(false)}
             />
           )}
 
