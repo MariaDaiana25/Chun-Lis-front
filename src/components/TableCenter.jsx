@@ -142,9 +142,9 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
   return (
     <div
       style={{
+        cursor: "pointer",
         position: "fixed",
-        top: 0,
-        left: 0,
+
         width: "400px",
         height: "300px",
         background: "rgba(0,0,0,0.4)",

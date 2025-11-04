@@ -384,16 +384,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             <aside
               style={{
                 display: "flex",
-                alignItems: "start",
+                alignItems: "center",
                 justifyContent: "center",
                 paddingTop: "12px",
-                width: "25%",
+                width: "27%",
               }}
             >
               <div
                 className="mesa-cards"
                 style={{
                   //border: "2px solid rgba(232, 14, 28, 1)",
+                  overflowY: "auto",
                   display: "flex",
                   flexWrap: "wrap",
                   justifyContent: "flex-start",
@@ -516,10 +517,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             <aside
               style={{
                 display: "flex",
-                alignItems: "start",
+                alignItems: "center",
                 justifyContent: "center",
                 paddingTop: "12px",
-                width: "25%",
+                width: "27%",
               }}
             >
               <p></p>
