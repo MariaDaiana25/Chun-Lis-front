@@ -11,8 +11,10 @@ import TurnBadge from "../components/mesa/TurnBadge.jsx";
 import EndOverlay from "../components/mesa/EndOverlay.jsx";
 import PlayedSets from "../components/mesa/PlayedSets.jsx";
 import SecretsManager from "../components/SecretsManager.jsx";
+import SecretRevealNotification from "../components/mesa/SecretRevealNotification.jsx";
 import secretService from "../services/secretService.js";
 import Card from "../components/Card.jsx";
+import WSService from "../services/WSService.js";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -65,9 +67,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     showTurnEnded,
   } = state;
 
-  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet } =
-    actions;
-  const { HAND_TARGET } = helpers;
+  const {
+    onReponer,
+    onDescartar,
+    onJugarSet,
+    onEndTurn,
+    onAddCardSet,
+    refreshPlayedSets,
+    setDraftCards,
+  } = actions;
+  const { HAND_TARGET, normalizeCards } = helpers;
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
   const [showSets, setShowSets] = useState(false);
@@ -79,6 +88,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [playersList, setPlayersList] = useState([]);
   // selección de secreto de oponente
   const [selectedOpponentSecret, setSelectedOpponentSecret] = useState(null); // { opponentId, index }
+
+  // Estado para la notificación de secreto revelado
+  const [revealNotification, setRevealNotification] = useState(null); // { playerName, secret }
+
+  // Estados para victoria por revelar asesino
+  const [murdererRevealed, setMurdererRevealed] = useState(false);
+  const [murdererName, setMurdererName] = useState(null);
+  const [victoryType, setVictoryType] = useState(null);
+
+  // Estados locales para el overlay de finalización
+  const [showEndOverlay, setShowEndOverlay] = useState(false);
+  const [endGameWinner, setEndGameWinner] = useState(null);
+  const [endGameReason, setEndGameReason] = useState(null);
 
   function normalizeLabel(label) {
     if (!label) return "?";
@@ -138,6 +160,237 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
   }, [gameId, playerId]);
 
+  // Conectar WebSocket y escuchar eventos de secretos revelados
+  useEffect(() => {
+    if (!gameId) return;
+
+    console.log("🔌 Conectando WebSocket para gameId:", gameId);
+    // Conectar WebSocket
+    WSService.connect(gameId);
+
+    // Escuchar evento de secreto revelado
+    const handleSecretRevealed = (data) => {
+      // Actualizar la lista de jugadores para reflejar el cambio
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.player_id)) {
+            // Actualizar el jugador que reveló el secreto
+            const updatedPlayer = { ...p };
+
+            // Asegurar que existe el array de secrets
+            if (!Array.isArray(updatedPlayer.secrets)) {
+              // Si no existe, crear un array basado en secretsCount
+              const count = updatedPlayer.secretsCount || 3;
+              updatedPlayer.secrets = Array.from(
+                { length: count },
+                (_, idx) => ({
+                  revealed: false,
+                  value: null,
+                })
+              );
+            }
+
+            // Marcar el secreto en el índice como revelado
+            if (data.secret_index !== null && data.secret_index !== undefined) {
+              updatedPlayer.secrets = updatedPlayer.secrets.map(
+                (secret, idx) => {
+                  if (idx === data.secret_index) {
+                    // Crear un objeto con el secreto revelado
+                    return {
+                      revealed: true,
+                      is_revealed: true,
+                      visible: true,
+                      status: "revealed",
+                      type: data.secret,
+                      value: data.secret,
+                      code: data.secret,
+                      name: data.secret,
+                    };
+                  }
+                  return secret;
+                }
+              );
+            }
+
+            return updatedPlayer;
+          }
+          return p;
+        });
+      });
+
+      // Forzar recarga de jugadores desde el backend para sincronizar
+      setTimeout(async () => {
+        try {
+          const baseUrl =
+            import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          const res = await fetch(
+            `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
+            {
+              headers: { "X-Player-Id": String(playerId) },
+            }
+          );
+          if (res.ok) {
+            const data = await res.json();
+            setPlayersList(Array.isArray(data) ? data : []);
+          }
+        } catch (e) {
+          // Silently fail
+        }
+      }, 500);
+
+      // Detectar si es cómplice
+      const isAccomplice =
+        data.secret &&
+        (data.secret.toLowerCase().includes("accomplice") ||
+          data.secret === "You're the Accomplice!" ||
+          data.secret === "You're the Accomplice!!");
+
+      // Mostrar notificación visual con animación
+      setRevealNotification({
+        playerName: data.player_name,
+        secret: data.secret,
+        isAccomplice: isAccomplice,
+      });
+    };
+
+    // Escuchar evento de asesino revelado
+    const handleMurdererRevealed = async (data) => {
+      setMurdererRevealed(true);
+      setMurdererName(data.player_name);
+
+      // Actualizar el jugador en la lista para mostrar el secreto revelado
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.player_id)) {
+            const updatedPlayer = { ...p };
+
+            if (!Array.isArray(updatedPlayer.secrets)) {
+              const count = updatedPlayer.secretsCount || 3;
+              updatedPlayer.secrets = Array.from(
+                { length: count },
+                (_, idx) => ({
+                  revealed: false,
+                  value: null,
+                })
+              );
+            }
+
+            if (data.secret_index !== null && data.secret_index !== undefined) {
+              updatedPlayer.secrets = updatedPlayer.secrets.map(
+                (secret, idx) => {
+                  if (idx === data.secret_index) {
+                    return {
+                      revealed: true,
+                      is_revealed: true,
+                      visible: true,
+                      status: "revealed",
+                      type: data.secret,
+                      value: data.secret,
+                      code: data.secret,
+                      name: data.secret,
+                    };
+                  }
+                  return secret;
+                }
+              );
+            }
+
+            return updatedPlayer;
+          }
+          return p;
+        });
+      });
+
+      // Mostrar notificación especial
+      setRevealNotification({
+        playerName: data.player_name,
+        secret: "You're the Murderer!!",
+        isMurderer: true,
+      });
+
+      // Esperar 5 segundos para que se vea la animación, luego llamar al endpoint de finalización
+      setTimeout(async () => {
+        try {
+          const baseUrl =
+            import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          const response = await fetch(
+            `${baseUrl}/game/${gameId}/finish-game`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Player-Id": String(playerId),
+              },
+            }
+          );
+
+          // El evento game_finished llegará por WebSocket
+        } catch (error) {
+          // Silently fail
+        }
+      }, 5000);
+    };
+
+    // Escuchar evento de juego finalizado
+    const handleGameFinished = (data) => {
+      // Actualizar estados locales para el overlay
+      setShowEndOverlay(true);
+      setEndGameWinner(data.winner || null);
+      setEndGameReason(data.reason);
+
+      // Limpiar estados temporales
+      setMurdererRevealed(false);
+      setRevealNotification(null);
+    };
+
+    // Escuchar actualizaciones del draft por WebSocket
+    const handleDraftUpdated = (data) => {
+      if (data.draft) {
+        const normalized = normalizeCards(data.draft);
+        setDraftCards(normalized);
+      }
+    };
+
+    // Escuchar actualizaciones de sets jugados por WebSocket
+    const handleSetUpdated = (data) => {
+      refreshPlayedSets();
+    };
+
+    // Escuchar cuando se roba un set
+    const handleSetStolen = (data) => {
+      refreshPlayedSets();
+    };
+
+    // Escuchar cuando se descartan cartas
+    const handleDiscardCards = (data) => {
+      // Incrementar discardVersion para que TableCenter recargue las cartas descartadas
+      setDiscardVersion((v) => v + 1);
+    };
+
+    WSService.on("secret_revealed", handleSecretRevealed);
+    WSService.on("murderer_revealed", handleMurdererRevealed);
+    WSService.on("game_finished", handleGameFinished);
+    WSService.on("draft_updated", handleDraftUpdated);
+    WSService.on("set_played", handleSetUpdated);
+    WSService.on("set_added_to", handleSetUpdated);
+    WSService.on("set_added_by_ariadne", handleSetUpdated);
+    WSService.on("set_stolen", handleSetStolen);
+    WSService.on("discard_cards", handleDiscardCards);
+
+    // Cleanup
+    return () => {
+      WSService.off("secret_revealed", handleSecretRevealed);
+      WSService.off("murderer_revealed", handleMurdererRevealed);
+      WSService.off("game_finished", handleGameFinished);
+      WSService.off("draft_updated", handleDraftUpdated);
+      WSService.off("set_played", handleSetUpdated);
+      WSService.off("set_added_to", handleSetUpdated);
+      WSService.off("set_added_by_ariadne", handleSetUpdated);
+      WSService.off("set_stolen", handleSetStolen);
+      WSService.off("discard_cards", handleDiscardCards);
+    };
+  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
+
   const toggle = (uid) =>
     setSelected((prev) =>
       prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
@@ -166,7 +419,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setSetToAddCard(null);
     } catch (err) {
       console.error("Error al agregar carta:", err);
-      alert("No se pudo agregar la carta al set.");
     }
   };
 
@@ -206,6 +458,32 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // Selección de secreto propio (para revelar cuando el rival te lo pida)
   const [selectedMySecretIndex, setSelectedMySecretIndex] = useState(null);
+  // Tracking de índices de secretos revelados (para mostrar indicador visual)
+  const [myRevealedSecretIndexes, setMyRevealedSecretIndexes] = useState(() => {
+    // Cargar desde localStorage al inicializar
+    try {
+      const storageKey = `revealed_secrets_${gameId}_${playerId}`;
+      const stored = localStorage.getItem(storageKey);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        console.log("Cargando secretos revelados desde localStorage:", parsed);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+    } catch (e) {
+      console.warn("Error al cargar secretos revelados desde localStorage:", e);
+    }
+    return [];
+  });
+
+  // Sincronizar myRevealedSecretIndexes con localStorage
+  useEffect(() => {
+    try {
+      const storageKey = `revealed_secrets_${gameId}_${playerId}`;
+      localStorage.setItem(storageKey, JSON.stringify(myRevealedSecretIndexes));
+    } catch (e) {
+      console.warn("Error al guardar secretos revelados en localStorage:", e);
+    }
+  }, [myRevealedSecretIndexes, gameId, playerId]);
 
   const handleSelectMySecret = (index) => {
     setSelectedMySecretIndex((prev) => (prev === index ? null : index));
@@ -231,14 +509,22 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       selectedMySecretIndex
     );
 
-    // TODO: llamar endpoint para revelar mi secreto
-    // await secretService.reveal({
-    //   game_id: gameId,
-    //   player_id: playerId,
-    //   secret: secretToReveal
-    // });
+    try {
+      const resp = await secretService.reveal({
+        game_id: gameId,
+        player_id: playerId,
+        secret: secretToReveal,
+      });
+      console.log("Respuesta revelar mi secreto:", resp);
 
-    alert(`Has revelado tu secreto: ${secretToReveal}`);
+      // Agregar el índice a la lista de secretos revelados
+      setMyRevealedSecretIndexes((prev) => {
+        if (prev.includes(selectedMySecretIndex)) return prev;
+        return [...prev, selectedMySecretIndex];
+      });
+    } catch (err) {
+      console.error("Error al revelar secreto:", err);
+    }
 
     setShowConfirmRevealMySecret(false);
     setSelectedMySecretIndex(null);
@@ -266,15 +552,41 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       index
     );
 
-    // TODO: llamar endpoint para revelar secreto específico del rival
-    // await secretService.revealOpponentSecret({
-    //   game_id: gameId,
-    //   player_id: playerId,
-    //   target_player_id: opponentId,
-    //   secret_index: index
-    // });
+    try {
+      // Revela el secreto del jugador objetivo por índice
+      const resp = await secretService.reveal({
+        game_id: gameId,
+        player_id: opponentId,
+        secret_index: index,
+      });
+      console.log("Respuesta revelar rival:", resp);
 
-    alert(`Revelando secreto ${index + 1} de ${opponent?.name ?? "rival"}`);
+      // Actualización optimista si ya tenemos un array de secretos en el jugador
+      setPlayersList((prev) => {
+        try {
+          return prev.map((p) => {
+            if (String(p.id) !== String(opponentId)) return p;
+            const secretsArr = Array.isArray(p.secrets) ? [...p.secrets] : null;
+            if (!secretsArr) return p; // si no existe, esperamos al próximo polling
+            secretsArr[index] = {
+              ...(typeof secretsArr[index] === "object" &&
+              secretsArr[index] !== null
+                ? secretsArr[index]
+                : {}),
+              type: resp?.revealed_secret ?? "revealed",
+              revealed: true,
+              visible: true,
+              status: "revealed",
+            };
+            return { ...p, secrets: secretsArr };
+          });
+        } catch {
+          return prev;
+        }
+      });
+    } catch (err) {
+      console.error("Error al revelar secreto del rival:", err);
+    }
 
     setShowConfirmRevealOpponentSecret(false);
     setSelectedOpponentSecret(null);
@@ -316,7 +628,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       console.log("Respuesta seleccionar jugador:", resp);
     } catch (err) {
       console.error("Error al seleccionar jugador:", err);
-      alert(`No se pudo seleccionar al jugador: ${err?.message || "Error"}`);
     }
 
     setShowConfirmRevealRequest(false);
@@ -647,6 +958,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
+          {/* Mano del jugador */}
+          <PlayerHand
+            hand={myHand}
+            selectedIds={selected}
+            onToggle={toggle}
+            secrets={mySecrets}
+            showOwnSecrets={true}
+            onDescartar={handleDescartar}
+            onJugarSet={handleJugarSet}
+            onReponer={onReponer}
+            onPassAction={() => console.log("Pasar acción")}
+            onEndTurn={onEndTurn}
+            needToFull={needToFull}
+            isMyTurn={isMyTurn}
+            loading={loading}
+            errorText={error}
+            disableDraw={disableDraw}
+            disablePass={false}
+            disableDiscard={disableDiscard}
+            disableEndTurn={disableEndTurn}
+            onSecretSelect={handleSelectMySecret}
+            selectedSecretIndex={selectedMySecretIndex}
+            revealedSecretIndexes={myRevealedSecretIndexes}
+          />
+
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
@@ -656,8 +992,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           )}
 
           <EndOverlay
-            visible={finished}
-            winner={winner}
+            visible={showEndOverlay || finished}
+            winner={endGameWinner || winner}
+            reason={endGameReason || victoryType}
             onBackToLobby={goToGameList}
           />
 
@@ -1111,6 +1448,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           )}
         </div>
       </div>
+
+      {/* Notificación de secreto revelado */}
+      {revealNotification && (
+        <SecretRevealNotification
+          playerName={revealNotification.playerName}
+          secret={revealNotification.secret}
+          isMurderer={revealNotification.isMurderer}
+          isAccomplice={revealNotification.isAccomplice}
+          onComplete={() => setRevealNotification(null)}
+        />
+      )}
     </div>
   );
 }

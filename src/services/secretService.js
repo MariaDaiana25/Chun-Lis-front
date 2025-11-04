@@ -67,18 +67,22 @@ export const secretService = {
    * @param {Object} data
    * @param {number} data.player_id - ID del jugador
    * @param {string} data.game_id - ID de la partida
-   * @param {string} data.secret - Secreto a revelar
+   * @param {string} data.secret - Secreto a revelar (opcional si se usa secret_index)
+   * @param {number} data.secret_index - Índice del secreto a revelar (opcional si se usa secret)
    * @returns {Promise<Object>} Respuesta del servidor
    */
-  async reveal({ player_id, game_id, secret }) {
-    console.log(' Revelando secreto:', { player_id, game_id, secret });
+  async reveal({ player_id, game_id, secret, secret_index }) {
+    console.log(' Revelando secreto:', { player_id, game_id, secret, secret_index });
+    const body = {
+      player_id: Number(player_id),
+      game_id: String(game_id),
+    };
+    if (secret != null) body.secret = String(secret);
+    if (secret_index != null) body.secret_index = Number(secret_index);
+    
     return makeRequest(`/game/${game_id}/secrets/reveal`, {
       method: 'POST',
-      body: {
-        player_id: Number(player_id),
-        game_id: String(game_id),
-        secret: String(secret)
-      },
+      body,
       headers: {
         'X-Player-Id': String(player_id)
       }

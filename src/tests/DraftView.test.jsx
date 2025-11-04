@@ -286,4 +286,84 @@ describe('DraftView', () => {
       expect(screen.getByText('Carta C')).toBeInTheDocument();
     });
   });
+
+  describe('Real-time Updates', () => {
+    it('updates correctly when draftCards prop changes', () => {
+      const { rerender } = render(<DraftView draftCards={mockDraftCards} />);
+      
+      expect(screen.getByText('Carta 1')).toBeInTheDocument();
+      
+      // Simular actualización de WebSocket con nuevas cartas
+      const newCards = [
+        { id: 'card-4', t: 'Nueva Carta 1', label: 'Nueva Carta 1' },
+        { id: 'card-5', t: 'Nueva Carta 2', label: 'Nueva Carta 2' },
+        { id: 'card-6', t: 'Nueva Carta 3', label: 'Nueva Carta 3' }
+      ];
+      
+      rerender(<DraftView draftCards={newCards} />);
+      
+      // Verificar que se muestran las nuevas cartas
+      expect(screen.getByText('Nueva Carta 1')).toBeInTheDocument();
+      expect(screen.getByText('Nueva Carta 2')).toBeInTheDocument();
+      expect(screen.getByText('Nueva Carta 3')).toBeInTheDocument();
+      
+      // Verificar que las cartas antiguas no están
+      expect(screen.queryByText('Carta 1')).not.toBeInTheDocument();
+    });
+
+    it('handles normalized cards from WebSocket', () => {
+      // Simular cartas normalizadas que vienen del WebSocket
+      const normalizedCards = [
+        { id: 'Social Faux Pass::0', serverId: 'Social Faux Pass', t: 'Social Faux Pass', fromServer: true },
+        { id: 'Ariadne Oliver::1', serverId: 'Ariadne Oliver', t: 'Ariadne Oliver', fromServer: true },
+        { id: 'Harley Quin Wildcard::2', serverId: 'Harley Quin Wildcard', t: 'Harley Quin Wildcard', fromServer: true }
+      ];
+      
+      render(<DraftView draftCards={normalizedCards} />);
+      
+      expect(screen.getByText('Social Faux Pass')).toBeInTheDocument();
+      expect(screen.getByText('Ariadne Oliver')).toBeInTheDocument();
+      expect(screen.getByText('Harley Quin Wildcard')).toBeInTheDocument();
+    });
+
+    it('handles empty draft after all cards taken', () => {
+      const { rerender } = render(<DraftView draftCards={mockDraftCards} />);
+      
+      expect(screen.getByText('Carta 1')).toBeInTheDocument();
+      
+      // Simular draft vacío
+      rerender(<DraftView draftCards={[]} />);
+      
+      // No debería mostrar cartas
+      const cardElements = screen.queryAllByTestId('card-mock');
+      expect(cardElements).toHaveLength(0);
+    });
+
+    it('re-renders with new cards maintaining card labels', () => {
+      const initialCards = [
+        { id: '1', t: 'Card A' },
+        { id: '2', t: 'Card B' },
+        { id: '3', t: 'Card C' }
+      ];
+      
+      const { rerender } = render(<DraftView draftCards={initialCards} />);
+      
+      // Verificar las cartas iniciales
+      expect(screen.getByText('Card A')).toBeInTheDocument();
+      
+      // Actualizar con una carta diferente en la primera posición
+      const updatedCards = [
+        { id: '4', t: 'Card D' }, // Nueva carta reemplaza Card A
+        { id: '2', t: 'Card B' }, // Misma carta
+        { id: '3', t: 'Card C' }  // Misma carta
+      ];
+      
+      rerender(<DraftView draftCards={updatedCards} />);
+      
+      // La nueva carta debería aparecer
+      expect(screen.getByText('Card D')).toBeInTheDocument();
+      // Card A no debería estar
+      expect(screen.queryByText('Card A')).not.toBeInTheDocument();
+    });
+  });
 });

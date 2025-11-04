@@ -811,45 +811,16 @@ function showCardPickerModal(hand = []) {
     return () => clearInterval(id);
   }, [gameId, playerId, refreshTurnInfo, refreshDecksCount]);
 
+  // ⚠️ Polling eliminado: ahora usamos WebSocket para sets y draft
+  // Los eventos draft_updated, set_played, set_added_to, set_added_by_ariadne
+  // se manejan en Mesa.jsx
+  
+  // Carga inicial de sets y draft (solo una vez al inicio)
   useEffect(() => {
     if (!gameId) return;
-    const SETS_POLL_MS = 5000;
-    const id = setInterval(() => {
-      refreshPlayedSets();
-    }, SETS_POLL_MS);
     refreshPlayedSets();
-    return () => clearInterval(id);
-  }, [gameId, playerId, refreshPlayedSets]);
-
-  const DRAFT_POLL_MS = 5000; // 3s
-
-useEffect(() => {
-  if (!gameId || finished) return;
-
-  let cancelled = false;
-
-  const tick = async () => {
-    if (cancelled) return;
-    if (draftPollingBusyRef.current) return;      // evita superposición
-    draftPollingBusyRef.current = true;
-    try {
-      await loadDraftCards();                     // ya tenés esta función
-    } catch (e) {
-      // opcional: log
-    } finally {
-      draftPollingBusyRef.current = false;
-    }
-  };
-
-  // primera carga inmediata + intervalo
-  tick();
-  const id = setInterval(tick, DRAFT_POLL_MS);
-
-  return () => {
-    cancelled = true;
-    clearInterval(id);
-  };
-}, [gameId, finished, loadDraftCards]);
+    loadDraftCards();
+  }, [gameId, refreshPlayedSets, loadDraftCards]);
 
 
   // ===============================
@@ -909,7 +880,8 @@ useEffect(() => {
       toggleDraftSelect,
       refreshPlayedSets,
       onAddCardSet,
+      setDraftCards,
     },
-    helpers: { HAND_TARGET },
+    helpers: { HAND_TARGET, normalizeCards },
   };
 }
