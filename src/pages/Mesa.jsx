@@ -527,6 +527,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Selección de jugador oponente (para pedirle que revele un secreto)
   const [selectedOpponentId, setSelectedOpponentId] = useState(null);
   const [showConfirmRevealRequest, setShowConfirmRevealRequest] = useState(false);
+  // Nuevos estados para las acciones de jugador
+  const [showConfirmStealSecret, setShowConfirmStealSecret] = useState(false);
+  const [showConfirmPassHandCard, setShowConfirmPassHandCard] = useState(false);
 
   const handleSelectOpponent = (opponentId) => {
     setSelectedOpponentId((prev) => (String(prev) === String(opponentId) ? null : opponentId));
@@ -558,6 +561,64 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setSelectedOpponentId(null);
   };
 
+  //--- para ROBAR SECRETO ---
+  const handleStealSecretClick = () => {
+    if (!selectedOpponentId) return;
+    setShowConfirmStealSecret(true);
+  };
+
+  const handleConfirmStealSecret = async () => {
+    if (!selectedOpponentId) return;
+    
+    const opponentName = opponents.find(p => String(p.id) === String(selectedOpponentId))?.name;
+    console.log(`Iniciando "Robar Secreto" de ${opponentName} (ID: ${selectedOpponentId})`);
+
+    try {
+      //como debe ser el endpoint (por ejemplo)
+      //const response = await secretService.stealRandomSecret({
+      //   game_id: gameId,
+      //   player_id: playerId,
+      //   target_id: selectedOpponentId
+      // });
+      // console.log("Secreto robado:", response.secret);
+      alert(`Has robado un secreto de ${opponentName}.`);
+
+    } catch (err) {
+      console.error("Error al robar secreto:", err);
+    }
+    
+    setShowConfirmStealSecret(false);
+    setSelectedOpponentId(null);
+  };
+
+  //---para PASAR UNA CARTA A LOS DEMAS JUGADORES EN UNA DIRECCION ---
+  const handlePassHandCardClick = () => {
+    if (!selectedOpponentId) return;
+    setShowConfirmPassHandCard(true);
+  };
+
+  const handleConfirmPassHandCard = async () => {
+    if (!selectedOpponentId) return;
+
+    const opponentName = opponents.find(p => String(p.id) === String(selectedOpponentId))?.name;
+
+    try {
+      // como se deberia ver el endpoint
+      //const response = await cardService.PassHandCard({
+      //   game_id: gameId,
+      //   player_id: playerId,
+      //   target_id: selectedOpponentId
+      // });
+      alert(`pasaste una carta a la mano de ${opponentName}.`);
+
+    } catch (err) {
+      console.error("Error al pasar una carta:", err);
+    }
+    
+    setShowConfirmPassHandCard(false);
+    setSelectedOpponentId(null);
+  };
+
   // Wrap original onDescartar to increment discardVersion after success
   const handleDescartar = async () => {
     const serverIds = selected
@@ -568,6 +629,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     // If discard was successful, increment discardVersion
     if (result !== false) setDiscardVersion((v) => v + 1);
   };
+
+  
 
   return (
     <div className="mesa-page fullscreen">
@@ -736,34 +799,93 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 </button>
               )}
 
-              {/* Botón: Seleccionar Jugador */}
+              {/* acciones del jugador */}
               {selectedOpponentId && (
-                <button
-                  onClick={handleRequestReveal}
-                  style={{
-                    padding: "10px 18px",
-                    background: "linear-gradient(135deg, #1e88e5, #1565c0)",
-                    color: "white",
-                    border: "2px solid rgba(30, 136, 229, 0.5)",
-                    borderRadius: "10px",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
-                    transition: "all 0.2s",
-                    whiteSpace: "nowrap",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow = "0 6px 16px rgba(30, 136, 229, 0.6)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(30, 136, 229, 0.4)";
-                  }}
-                >
-                  Seleccionar Jugador
-                </button>
+                <>
+                  {/* Acción 1: Pedir Revelar Secreto */}
+                  <button
+                    onClick={handleRequestReveal}
+                    style={{
+                      padding: "10px 18px",
+                      background: "linear-gradient(135deg, #1e88e5, #1565c0)", // Azul
+                      color: "white",
+                      border: "2px solid rgba(30, 136, 229, 0.5)",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
+                      transition: "all 0.2s",
+                      whiteSpace: "nowrap",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.boxShadow = "0 6px 16px rgba(30, 136, 229, 0.6)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow = "0 4px 12px rgba(30, 136, 229, 0.4)";
+                    }}
+                  >
+                    Pedir Revelar Secreto
+                  </button>
+
+                  {/* Acción 2: Robar Secreto */}
+                  <button
+                    onClick={handleStealSecretClick}
+                    style={{
+                      padding: "10px 18px",
+                      background: "linear-gradient(135deg, #e53935, #c62828)", // Rojo
+                      color: "white",
+                      border: "2px solid rgba(229, 57, 53, 0.5)",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(229, 57, 53, 0.4)",
+                      transition: "all 0.2s",
+                      whiteSpace: "nowrap",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.boxShadow = "0 6px 16px rgba(229, 57, 53, 0.6)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow = "0 4px 12px rgba(229, 57, 53, 0.4)";
+                    }}
+                  >
+                    Robar Secreto
+                  </button>
+
+                  {/* Acción 3: Robar Carta de Mano (NUEVO) */}
+                  <button
+                    onClick={handlePassHandCardClick}
+                    style={{
+                      padding: "10px 18px",
+                      background: "linear-gradient(135deg, #f9a825, #f57f17)", // Naranja/Amarillo
+                      color: "white",
+                      border: "2px solid rgba(249, 168, 37, 0.5)",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(249, 168, 37, 0.4)",
+                      transition: "all 0.2s",
+                      whiteSpace: "nowrap",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.boxShadow = "0 6px 16px rgba(249, 168, 37, 0.6)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow = "0 4px 12px rgba(249, 168, 37, 0.4)";
+                    }}
+                  >
+                    pasar una carta
+                  </button>
+                </>
               )}
             </div>
           )}
@@ -1165,6 +1287,164 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   </button>
                   <button
                     onClick={() => setShowConfirmRevealRequest(false)}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#6c757d",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal de confirmación: Robar Secreto */}
+          {showConfirmStealSecret && (
+            <div
+              onClick={() => setShowConfirmStealSecret(false)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0, 0, 0, 0.75)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 150,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#2b0a0a",
+                  color: "white",
+                  padding: "30px",
+                  borderRadius: "12px",
+                  border: "2px solid #c62828",
+                  maxWidth: "500px",
+                  textAlign: "center",
+                  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
+                }}
+              >
+                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                  ¿Robar Secreto?
+                </h3>
+                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                  ¿Estás seguro de que quieres robar un secreto de{" "}
+                  <strong>
+                    {opponents.find((p) => String(p.id) === String(selectedOpponentId))?.name ?? "este jugador"}
+                  </strong>
+                  ?
+                </p>
+                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                  <button
+                    onClick={handleConfirmStealSecret}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#c62828",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#b71c1c")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#c62828")}
+                  >
+                    Sí, robar secreto
+                  </button>
+                  <button
+                    onClick={() => setShowConfirmStealSecret(false)}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#6c757d",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Modal de confirmación: pasar una carta al rival  */}
+          {showConfirmPassHandCard && (
+            <div
+              onClick={() => setShowConfirmPassHandCard(false)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0, 0, 0, 0.75)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 150,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#2f240a",
+                  color: "white",
+                  padding: "30px",
+                  borderRadius: "12px",
+                  border: "2px solid #f57f17",
+                  maxWidth: "500px",
+                  textAlign: "center",
+                  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
+                }}
+              >
+                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                  ¿Robar Carta de Mano?
+                </h3>
+                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                  ¿Estás seguro de que quieres pasar una carta a la mano de{" "}
+                  <strong>
+                    {opponents.find((p) => String(p.id) === String(selectedOpponentId))?.name ?? "este jugador"}
+                  </strong>
+                  ?
+                </p>
+                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                  <button
+                    onClick={handleConfirmPassHandCard}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#f57f17",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = "#e65100")}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = "#f57f17")}
+                  >
+                    Sí, pasar carta
+                  </button>
+                  <button
+                    onClick={() => setShowConfirmPassHandCard(false)}
                     style={{
                       padding: "12px 24px",
                       background: "#6c757d",
