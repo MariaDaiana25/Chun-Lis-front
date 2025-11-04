@@ -62,7 +62,7 @@ describe("HttpService", () => {
     });
 
     // --- joinGame: con player_id válido ---
-    it("debe enviar player_id al unirse a una partida", async () => {
+    it("debe enviar player_id al unirse a una partida sin contraseña", async () => {
         global.localStorage.setItem("player_id", "42");
         const mockResponse = { success: true };
         mockFetch.mockResolvedValueOnce({
@@ -77,6 +77,29 @@ describe("HttpService", () => {
                 body: JSON.stringify({
                     game_id: 999,
                     player_id: 42,
+                }),
+            })
+        );
+        expect(data).toEqual(mockResponse);
+    });
+
+    // --- joinGame: con contraseña ---
+    it("debe enviar contraseña al unirse a una partida protegida", async () => {
+        global.localStorage.setItem("player_id", "42");
+        const mockResponse = { success: true };
+        mockFetch.mockResolvedValueOnce({
+            ok: true,
+            json: async () => mockResponse,
+        });
+        const data = await service.joinGame(999, "micontraseña123");
+        expect(mockFetch).toHaveBeenCalledWith(
+            expect.stringContaining("/game/join-game"),
+            expect.objectContaining({
+                method: "POST",
+                body: JSON.stringify({
+                    game_id: 999,
+                    player_id: 42,
+                    password: "micontraseña123",
                 }),
             })
         );

@@ -11,18 +11,26 @@ export default function GameForm () {
 
     // para guardar la cantidad de jugadores
     // setPlayers permiten actualizar los valores
-    const [players, setPlayers] = useState("");
+    const [players, setPlayers] = useState(4); // Valor por defecto: 4 jugadores
 
     const [error, setError] = useState("");
 
     const [message, setMessage] = useState("");
 
+    // Estados para contraseña
+    const [requirePassword, setRequirePassword] = useState(false);
+    const [password, setPassword] = useState("");
+
     const navigate = useNavigate();
 
     const handleSubmit =  async (e) => {
         e.preventDefault();
-        if (players < 2 || 6 < players) {
-            setError("La cantidad de jugadores debe estar entre 2 y 6");
+        if (!players || players < 2 || players > 6) {
+            setError("Debes seleccionar una cantidad de jugadores válida");
+            return;
+        }
+        if (requirePassword && !password.trim()) {
+            setError("Debes ingresar una contraseña");
             return;
         }
         try {
@@ -30,7 +38,8 @@ export default function GameForm () {
             const gameData = {
                 player_id: player_ID,
                 max_players: players,
-                private: false
+                private: false,
+                password: requirePassword ? password : null
             };
             const data = await gameService.create(gameData);
             localStorage.setItem("partida_id", data.id);
@@ -53,7 +62,7 @@ export default function GameForm () {
                 </h2>
                 
                 <label className="label-cp">
-                    <span className="labelText">Nombre de la partida</span>
+                    Nombre de la partida
                 </label>
                 <input
                     type="text"
@@ -64,14 +73,57 @@ export default function GameForm () {
                 />
                 
                 <label className="label-cp">
-                    <span className = "labelText">Cantidad de Jugadores</span>
+                    Cantidad de Jugadores
                 </label>
-                <input
-                    type="number"
+                <select
                     value={players}
                     onChange={(e) => setPlayers(Number(e.target.value))}
                     className="input-cp"
-                />
+                    style={{ cursor: 'pointer' }}
+                >
+                    <option value={2}>2 jugadores</option>
+                    <option value={3}>3 jugadores</option>
+                    <option value={4}>4 jugadores</option>
+                    <option value={5}>5 jugadores</option>
+                    <option value={6}>6 jugadores</option>
+                </select>
+
+                <label className="label-cp password-toggle">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}>
+                        <div className="checkbox-wrapper">
+                            <input
+                                type="checkbox"
+                                checked={requirePassword}
+                                onChange={(e) => {
+                                    setRequirePassword(e.target.checked);
+                                    if (!e.target.checked) setPassword("");
+                                }}
+                                id="password-checkbox"
+                            />
+                            <label htmlFor="password-checkbox" className="checkbox-label">
+                                <span className="checkbox-custom"></span>
+                            </label>
+                        </div>
+                        <span className="labelText" style={{ fontSize: '16px', fontWeight: '500' }}>
+                            ¿Contraseña?
+                        </span>
+                    </div>
+                </label>
+
+                {requirePassword && (
+                    <>
+                        <label className="label-cp">
+                            Contraseña
+                        </label>
+                        <input
+                            type="password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Ingresa una contraseña"
+                            className="input-cp"
+                        />
+                    </>
+                )}
 
                 {error && <p className="error">{error}</p>}
                 <button type="submit" className="button-cp">

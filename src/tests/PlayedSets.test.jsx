@@ -113,6 +113,196 @@ it("agrupa por jugador y muestra cartas con payload heterogéneo", () => {
     const root = container.querySelector(".played-sets.extra-clase");
     expect(root).toBeTruthy();
   });
+
+  it("muestra el botón 'Agregar carta' cuando se proporciona onAddCard", () => {
+    const mockOnAddCard = vi.fn();
+    const grouped = [
+      ["Player1", [{ id: "s1", cards: ["Card1"] }]],
+    ];
+    const allSets = [{ id: "s1", cards: ["Card1"] }];
+
+    render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        onAddCard={mockOnAddCard}
+      />
+    );
+
+    expect(screen.getByText(/Agregar carta/i)).toBeInTheDocument();
+  });
+
+  it("muestra el chip 'Tu set' cuando el set pertenece al jugador actual", () => {
+    const grouped = [
+      ["Player1", [{ id: "s1", player_id: 1, cards: ["Card1"] }]],
+    ];
+    const allSets = [{ id: "s1", player_id: 1, cards: ["Card1"] }];
+
+    render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        currentPlayerId={1}
+        onAddCard={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Tu set/i)).toBeInTheDocument();
+  });
+
+  it("muestra información de set robado cuando stolen es true", () => {
+    const grouped = [
+      [
+        "Player1",
+        [
+          {
+            id: "s1",
+            player_id: 1,
+            cards: ["Card1"],
+            stolen: true,
+            stolen_from_name: "Player2",
+          },
+        ],
+      ],
+    ];
+    const allSets = [
+      {
+        id: "s1",
+        player_id: 1,
+        cards: ["Card1"],
+        stolen: true,
+        stolen_from_name: "Player2",
+      },
+    ];
+
+    render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        currentPlayerId={1}
+        onAddCard={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Robado de Player2/i)).toBeInTheDocument();
+  });
+
+  it("muestra notificación de set robado cuando is_stolen_notification es true", () => {
+    const grouped = [
+      [
+        "Player1",
+        [
+          {
+            id: "s1",
+            is_stolen_notification: true,
+            stolen_by_name: "Player2",
+            cards: ["Card1"],
+          },
+        ],
+      ],
+    ];
+    const allSets = [
+      {
+        id: "s1",
+        is_stolen_notification: true,
+        stolen_by_name: "Player2",
+        cards: ["Card1"],
+      },
+    ];
+
+    render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        onAddCard={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Tu set fue robado por Player2/i)).toBeInTheDocument();
+  });
+
+  it("no muestra botón de robo si el jugador no tiene 'Another Victim'", () => {
+    const grouped = [
+      ["Player1", [{ id: "s1", player_id: 2, cards: ["Card1"] }]],
+    ];
+    const allSets = [{ id: "s1", player_id: 2, cards: ["Card1"] }];
+
+    render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        currentPlayerId={1}
+        playerHand={[{ t: "Other Card" }]}
+        onStealSet={vi.fn()}
+        onAddCard={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText(/Robar Set/i)).not.toBeInTheDocument();
+  });
+
+  it("detecta 'Another Victim' por serverId", () => {
+    const grouped = [
+      ["Player1", [{ id: "s1", player_id: 2, cards: ["Card1"] }]],
+    ];
+    const allSets = [{ id: "s1", player_id: 2, cards: ["Card1"] }];
+
+    render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        currentPlayerId={1}
+        playerHand={[{ serverId: "Another Victim" }]}
+        onStealSet={vi.fn()}
+        onAddCard={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Robar Set/i)).toBeInTheDocument();
+  });
+
+  it("detecta 'Another Victim' por label", () => {
+    const grouped = [
+      ["Player1", [{ id: "s1", player_id: 2, cards: ["Card1"] }]],
+    ];
+    const allSets = [{ id: "s1", player_id: 2, cards: ["Card1"] }];
+
+    render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        currentPlayerId={1}
+        playerHand={[{ label: "Another Victim" }]}
+        onStealSet={vi.fn()}
+        onAddCard={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Robar Set/i)).toBeInTheDocument();
+  });
+
+  it("muestra fecha de creación cuando createdAt está presente", () => {
+    const grouped = [
+      [
+        "Player1",
+        [{ id: "s1", createdAt: "2025-01-15T10:30:00Z", cards: ["Card1"] }],
+      ],
+    ];
+    const allSets = [
+      { id: "s1", createdAt: "2025-01-15T10:30:00Z", cards: ["Card1"] },
+    ];
+
+    const { container } = render(
+      <PlayedSets
+        grouped={grouped}
+        allSets={allSets}
+        onAddCard={vi.fn()}
+      />
+    );
+
+    const timeElement = container.querySelector("time");
+    expect(timeElement).toBeInTheDocument();
+  });
 });
 
 // ========== TESTS DEL HOOK (vía contenedor) ==========

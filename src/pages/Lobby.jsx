@@ -63,7 +63,6 @@ export default function Lobby () {
 
     const handleGameCancelled = (data) => {
       console.log("Partida cancelada por el host:", data.message);
-      alert("El host ha cancelado la partida. Serás redirigido.");
       navigate("/listarpartida");
     };
 
