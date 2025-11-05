@@ -37,8 +37,8 @@ const createHttpService = () => {
     return request('/game/list-games');
   };
 
-  // FUNCIÓN CORREGIDA: Ahora envía player_id en lugar de player_name
-  const joinGame = async (gameId) => {
+  // FUNCIÓN CORREGIDA: Ahora envía player_id en lugar de player_name y acepta contraseña opcional
+  const joinGame = async (gameId, password = null) => {
     // CAMBIO CRÍTICO: Usar player_id del localStorage en lugar de player_name
     const playerId = localStorage.getItem("player_id");
     
@@ -46,12 +46,19 @@ const createHttpService = () => {
       throw new Error("No hay jugador registrado. Debes registrarte primero.");
     }
 
+    const body = {
+      game_id: gameId,
+      player_id: parseInt(playerId)
+    };
+
+    // Agregar contraseña solo si se proporciona
+    if (password !== null) {
+      body.password = password;
+    }
+
     return request('/game/join-game', {
       method: 'POST',
-      body: JSON.stringify({
-        game_id: gameId,
-        player_id: parseInt(playerId)  // ← ESTO CORRIGE EL ERROR 422
-      })
+      body: JSON.stringify(body)
     });
   };
 

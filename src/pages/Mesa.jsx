@@ -13,6 +13,7 @@ import PlayedSets from "../components/mesa/PlayedSets.jsx";
 import SecretsManager from "../components/SecretsManager.jsx";
 import SecretRevealNotification from "../components/mesa/SecretRevealNotification.jsx";
 import secretService from "../services/secretService.js";
+import Card from "../components/Card.jsx";
 import WSService from "../services/WSService.js";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
@@ -66,12 +67,20 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     showTurnEnded,
   } = state;
 
-  const { onReponer, onDescartar, onJugarSet, onEndTurn, onAddCardSet, refreshPlayedSets, setDraftCards } = actions;
+  const {
+    onReponer,
+    onDescartar,
+    onJugarSet,
+    onEndTurn,
+    onAddCardSet,
+    refreshPlayedSets,
+    setDraftCards,
+  } = actions;
   const { HAND_TARGET, normalizeCards } = helpers;
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
   const [showSets, setShowSets] = useState(false);
-  
+
   //Controla el modal de secretos
   const [showSecretsManager, setShowSecretsManager] = useState(false);
 
@@ -87,11 +96,28 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [murdererRevealed, setMurdererRevealed] = useState(false);
   const [murdererName, setMurdererName] = useState(null);
   const [victoryType, setVictoryType] = useState(null);
-  
+
   // Estados locales para el overlay de finalización
   const [showEndOverlay, setShowEndOverlay] = useState(false);
   const [endGameWinner, setEndGameWinner] = useState(null);
   const [endGameReason, setEndGameReason] = useState(null);
+
+  function normalizeLabel(label) {
+    if (!label) return "?";
+    return label
+      .replace(/_/g, " ") // reemplaza guiones bajos por espacios
+      .replace(/\b\w/g, (c) => c.toUpperCase()) // capitaliza cada palabra
+      .trim();
+  }
+
+  const normalizedMesaSets = mesaSets.map((set) => ({
+    ...set,
+    playerName: set.player_name || set.playerName || `Jugador ${set.playerId}`,
+    cards: (set.cards || []).map((c) => ({
+      id: c.id,
+      label: normalizeLabel(c.label || c.name || c.t || c.id || "?"),
+    })),
+  }));
 
   useEffect(() => {
     if (!showSets) return;
@@ -106,10 +132,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     let cancelled = false;
     const loadPlayers = async () => {
       try {
-        const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
-        const res = await fetch(`${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`, {
-          headers: { "X-Player-Id": String(playerId) },
-        });
+        const baseUrl =
+          import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+        const res = await fetch(
+          `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
+          {
+            headers: { "X-Player-Id": String(playerId) },
+          }
+        );
         if (!res.ok) {
           setPlayersList([]);
           return;
@@ -146,50 +176,59 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           if (String(p.id) === String(data.player_id)) {
             // Actualizar el jugador que reveló el secreto
             const updatedPlayer = { ...p };
-            
+
             // Asegurar que existe el array de secrets
             if (!Array.isArray(updatedPlayer.secrets)) {
               // Si no existe, crear un array basado en secretsCount
               const count = updatedPlayer.secretsCount || 3;
-              updatedPlayer.secrets = Array.from({ length: count }, (_, idx) => ({
-                revealed: false,
-                value: null
-              }));
+              updatedPlayer.secrets = Array.from(
+                { length: count },
+                (_, idx) => ({
+                  revealed: false,
+                  value: null,
+                })
+              );
             }
-            
+
             // Marcar el secreto en el índice como revelado
             if (data.secret_index !== null && data.secret_index !== undefined) {
-              updatedPlayer.secrets = updatedPlayer.secrets.map((secret, idx) => {
-                if (idx === data.secret_index) {
-                  // Crear un objeto con el secreto revelado
-                  return {
-                    revealed: true,
-                    is_revealed: true,
-                    visible: true,
-                    status: 'revealed',
-                    type: data.secret,
-                    value: data.secret,
-                    code: data.secret,
-                    name: data.secret
-                  };
+              updatedPlayer.secrets = updatedPlayer.secrets.map(
+                (secret, idx) => {
+                  if (idx === data.secret_index) {
+                    // Crear un objeto con el secreto revelado
+                    return {
+                      revealed: true,
+                      is_revealed: true,
+                      visible: true,
+                      status: "revealed",
+                      type: data.secret,
+                      value: data.secret,
+                      code: data.secret,
+                      name: data.secret,
+                    };
+                  }
+                  return secret;
                 }
-                return secret;
-              });
+              );
             }
-            
+
             return updatedPlayer;
           }
           return p;
         });
       });
-      
+
       // Forzar recarga de jugadores desde el backend para sincronizar
       setTimeout(async () => {
         try {
-          const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
-          const res = await fetch(`${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`, {
-            headers: { "X-Player-Id": String(playerId) },
-          });
+          const baseUrl =
+            import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          const res = await fetch(
+            `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
+            {
+              headers: { "X-Player-Id": String(playerId) },
+            }
+          );
           if (res.ok) {
             const data = await res.json();
             setPlayersList(Array.isArray(data) ? data : []);
@@ -198,19 +237,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           // Silently fail
         }
       }, 500);
-      
+
       // Detectar si es cómplice
-      const isAccomplice = data.secret && (
-        data.secret.toLowerCase().includes("accomplice") ||
-        data.secret === "You're the Accomplice!" ||
-        data.secret === "You're the Accomplice!!"
-      );
-      
+      const isAccomplice =
+        data.secret &&
+        (data.secret.toLowerCase().includes("accomplice") ||
+          data.secret === "You're the Accomplice!" ||
+          data.secret === "You're the Accomplice!!");
+
       // Mostrar notificación visual con animación
       setRevealNotification({
         playerName: data.player_name,
         secret: data.secret,
-        isAccomplice: isAccomplice
+        isAccomplice: isAccomplice,
       });
     };
 
@@ -218,64 +257,73 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const handleMurdererRevealed = async (data) => {
       setMurdererRevealed(true);
       setMurdererName(data.player_name);
-      
+
       // Actualizar el jugador en la lista para mostrar el secreto revelado
       setPlayersList((prevList) => {
         return prevList.map((p) => {
           if (String(p.id) === String(data.player_id)) {
             const updatedPlayer = { ...p };
-            
+
             if (!Array.isArray(updatedPlayer.secrets)) {
               const count = updatedPlayer.secretsCount || 3;
-              updatedPlayer.secrets = Array.from({ length: count }, (_, idx) => ({
-                revealed: false,
-                value: null
-              }));
+              updatedPlayer.secrets = Array.from(
+                { length: count },
+                (_, idx) => ({
+                  revealed: false,
+                  value: null,
+                })
+              );
             }
-            
+
             if (data.secret_index !== null && data.secret_index !== undefined) {
-              updatedPlayer.secrets = updatedPlayer.secrets.map((secret, idx) => {
-                if (idx === data.secret_index) {
-                  return {
-                    revealed: true,
-                    is_revealed: true,
-                    visible: true,
-                    status: 'revealed',
-                    type: data.secret,
-                    value: data.secret,
-                    code: data.secret,
-                    name: data.secret
-                  };
+              updatedPlayer.secrets = updatedPlayer.secrets.map(
+                (secret, idx) => {
+                  if (idx === data.secret_index) {
+                    return {
+                      revealed: true,
+                      is_revealed: true,
+                      visible: true,
+                      status: "revealed",
+                      type: data.secret,
+                      value: data.secret,
+                      code: data.secret,
+                      name: data.secret,
+                    };
+                  }
+                  return secret;
                 }
-                return secret;
-              });
+              );
             }
-            
+
             return updatedPlayer;
           }
           return p;
         });
       });
-      
+
       // Mostrar notificación especial
       setRevealNotification({
         playerName: data.player_name,
         secret: "You're the Murderer!!",
-        isMurderer: true
+        isMurderer: true,
       });
-      
+
       // Esperar 5 segundos para que se vea la animación, luego llamar al endpoint de finalización
       setTimeout(async () => {
         try {
-          const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
-          const response = await fetch(`${baseUrl}/game/${gameId}/finish-game`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Player-Id': String(playerId)
+          const baseUrl =
+            import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          const response = await fetch(
+            `${baseUrl}/game/${gameId}/finish-game`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Player-Id": String(playerId),
+              },
             }
-          });
-          
+          );
+
           // El evento game_finished llegará por WebSocket
         } catch (error) {
           // Silently fail
@@ -285,12 +333,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de juego finalizado
     const handleGameFinished = (data) => {
-      
       // Actualizar estados locales para el overlay
       setShowEndOverlay(true);
       setEndGameWinner(data.winner || null);
       setEndGameReason(data.reason);
-      
+
       // Limpiar estados temporales
       setMurdererRevealed(false);
       setRevealNotification(null);
@@ -320,27 +367,27 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setDiscardVersion((v) => v + 1);
     };
 
-    WSService.on('secret_revealed', handleSecretRevealed);
-    WSService.on('murderer_revealed', handleMurdererRevealed);
-    WSService.on('game_finished', handleGameFinished);
-    WSService.on('draft_updated', handleDraftUpdated);
-    WSService.on('set_played', handleSetUpdated);
-    WSService.on('set_added_to', handleSetUpdated);
-    WSService.on('set_added_by_ariadne', handleSetUpdated);
-    WSService.on('set_stolen', handleSetStolen);
-    WSService.on('discard_cards', handleDiscardCards);
+    WSService.on("secret_revealed", handleSecretRevealed);
+    WSService.on("murderer_revealed", handleMurdererRevealed);
+    WSService.on("game_finished", handleGameFinished);
+    WSService.on("draft_updated", handleDraftUpdated);
+    WSService.on("set_played", handleSetUpdated);
+    WSService.on("set_added_to", handleSetUpdated);
+    WSService.on("set_added_by_ariadne", handleSetUpdated);
+    WSService.on("set_stolen", handleSetStolen);
+    WSService.on("discard_cards", handleDiscardCards);
 
     // Cleanup
     return () => {
-      WSService.off('secret_revealed', handleSecretRevealed);
-      WSService.off('murderer_revealed', handleMurdererRevealed);
-      WSService.off('game_finished', handleGameFinished);
-      WSService.off('draft_updated', handleDraftUpdated);
-      WSService.off('set_played', handleSetUpdated);
-      WSService.off('set_added_to', handleSetUpdated);
-      WSService.off('set_added_by_ariadne', handleSetUpdated);
-      WSService.off('set_stolen', handleSetStolen);
-      WSService.off('discard_cards', handleDiscardCards);
+      WSService.off("secret_revealed", handleSecretRevealed);
+      WSService.off("murderer_revealed", handleMurdererRevealed);
+      WSService.off("game_finished", handleGameFinished);
+      WSService.off("draft_updated", handleDraftUpdated);
+      WSService.off("set_played", handleSetUpdated);
+      WSService.off("set_added_to", handleSetUpdated);
+      WSService.off("set_added_by_ariadne", handleSetUpdated);
+      WSService.off("set_stolen", handleSetStolen);
+      WSService.off("discard_cards", handleDiscardCards);
     };
   }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
 
@@ -376,7 +423,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const [setToAddCard, setSetToAddCard] = useState(null);
-  
+
   const handleAddCardClick = (targetSet) => {
     setSetToAddCard(targetSet);
   };
@@ -387,7 +434,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Oponentes calculados a partir de playersList (excluye al jugador actual)
   const opponents = useMemo(() => {
     try {
-      return (playersList || []).filter((p) => String(p.id) !== String(playerId));
+      return (playersList || []).filter(
+        (p) => String(p.id) !== String(playerId)
+      );
     } catch {
       return [];
     }
@@ -396,7 +445,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const handleSelectOpponentSecret = (opponentId, index) => {
     setSelectedOpponentSecret((prev) => {
       // toggle si vuelven a hacer click en el mismo
-      if (prev && String(prev.opponentId) === String(opponentId) && prev.index === index) {
+      if (
+        prev &&
+        String(prev.opponentId) === String(opponentId) &&
+        prev.index === index
+      ) {
         return null;
       }
       return { opponentId, index };
@@ -421,7 +474,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     }
     return [];
   });
-  
+
   // Sincronizar myRevealedSecretIndexes con localStorage
   useEffect(() => {
     try {
@@ -431,13 +484,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       console.warn("Error al guardar secretos revelados en localStorage:", e);
     }
   }, [myRevealedSecretIndexes, gameId, playerId]);
-  
+
   const handleSelectMySecret = (index) => {
     setSelectedMySecretIndex((prev) => (prev === index ? null : index));
   };
 
   // Modal para revelar mi propio secreto
-  const [showConfirmRevealMySecret, setShowConfirmRevealMySecret] = useState(false);
+  const [showConfirmRevealMySecret, setShowConfirmRevealMySecret] =
+    useState(false);
 
   const handleRevealMySecret = () => {
     if (selectedMySecretIndex === null) return;
@@ -446,10 +500,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const handleConfirmRevealMySecret = async () => {
     if (selectedMySecretIndex === null) return;
-    
+
     const secretToReveal = mySecrets[selectedMySecretIndex];
-    console.log("Revelando mi secreto:", secretToReveal, "índice:", selectedMySecretIndex);
-    
+    console.log(
+      "Revelando mi secreto:",
+      secretToReveal,
+      "índice:",
+      selectedMySecretIndex
+    );
+
     try {
       const resp = await secretService.reveal({
         game_id: gameId,
@@ -457,7 +516,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         secret: secretToReveal,
       });
       console.log("Respuesta revelar mi secreto:", resp);
-      
+
       // Agregar el índice a la lista de secretos revelados
       setMyRevealedSecretIndexes((prev) => {
         if (prev.includes(selectedMySecretIndex)) return prev;
@@ -466,13 +525,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     } catch (err) {
       console.error("Error al revelar secreto:", err);
     }
-    
+
     setShowConfirmRevealMySecret(false);
     setSelectedMySecretIndex(null);
   };
 
   // Revelar secreto específico de un rival (carta seleccionada)
-  const [showConfirmRevealOpponentSecret, setShowConfirmRevealOpponentSecret] = useState(false);
+  const [showConfirmRevealOpponentSecret, setShowConfirmRevealOpponentSecret] =
+    useState(false);
 
   const handleRevealOpponentSecret = () => {
     if (!selectedOpponentSecret) return;
@@ -481,12 +541,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const handleConfirmRevealOpponentSecret = async () => {
     if (!selectedOpponentSecret) return;
-    
+
     const { opponentId, index } = selectedOpponentSecret;
-    const opponent = opponents.find(p => String(p.id) === String(opponentId));
-    
-    console.log("Revelando secreto del rival:", opponent?.name, "índice:", index);
-    
+    const opponent = opponents.find((p) => String(p.id) === String(opponentId));
+
+    console.log(
+      "Revelando secreto del rival:",
+      opponent?.name,
+      "índice:",
+      index
+    );
+
     try {
       // Revela el secreto del jugador objetivo por índice
       const resp = await secretService.reveal({
@@ -504,11 +569,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             const secretsArr = Array.isArray(p.secrets) ? [...p.secrets] : null;
             if (!secretsArr) return p; // si no existe, esperamos al próximo polling
             secretsArr[index] = {
-              ...(typeof secretsArr[index] === 'object' && secretsArr[index] !== null ? secretsArr[index] : {}),
-              type: resp?.revealed_secret ?? 'revealed',
+              ...(typeof secretsArr[index] === "object" &&
+              secretsArr[index] !== null
+                ? secretsArr[index]
+                : {}),
+              type: resp?.revealed_secret ?? "revealed",
               revealed: true,
               visible: true,
-              status: 'revealed',
+              status: "revealed",
             };
             return { ...p, secrets: secretsArr };
           });
@@ -519,7 +587,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     } catch (err) {
       console.error("Error al revelar secreto del rival:", err);
     }
-    
+
     setShowConfirmRevealOpponentSecret(false);
     setSelectedOpponentSecret(null);
   };
@@ -532,7 +600,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [showConfirmPassHandCard, setShowConfirmPassHandCard] = useState(false);
 
   const handleSelectOpponent = (opponentId) => {
-    setSelectedOpponentId((prev) => (String(prev) === String(opponentId) ? null : opponentId));
+    setSelectedOpponentId((prev) =>
+      String(prev) === String(opponentId) ? null : opponentId
+    );
   };
 
   const handleRequestReveal = () => {
@@ -542,10 +612,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const handleConfirmRevealRequest = async () => {
     if (!selectedOpponentId) return;
-    
-    const selectedOpponent = opponents.find(p => String(p.id) === String(selectedOpponentId));
-    console.log("Seleccionando jugador objetivo:", selectedOpponent?.name ?? selectedOpponentId);
-    
+
+    const selectedOpponent = opponents.find(
+      (p) => String(p.id) === String(selectedOpponentId)
+    );
+    console.log(
+      "Seleccionando jugador objetivo:",
+      selectedOpponent?.name ?? selectedOpponentId
+    );
+
     try {
       const resp = await secretService.selectTarget({
         game_id: gameId,
@@ -556,7 +631,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     } catch (err) {
       console.error("Error al seleccionar jugador:", err);
     }
-    
+
     setShowConfirmRevealRequest(false);
     setSelectedOpponentId(null);
   };
@@ -636,96 +711,201 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
-          <DraftView
-            draftCards={draftCards}
-            loading={draftLoading}
-            error={draftError}
-            myHand={myHand}
-            isMyTurn={isMyTurn}
-            takeDraftCard={actions.takeDraftCard}
-            draftSelected={state.draftSelected}
-            toggleDraftSelect={actions.toggleDraftSelect}
-          />
+          <header
+            style={{
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+          >
+            {/* Rivales: fila horizontal fija en la parte superior */}
+            {opponents.length > 0 && (
+              <div
+                style={{
+                  width: "fit-content",
+                  //border: "2px solid rgba(150, 226, 8, 1)",
+                  fontSize: "14px",
+                }}
+              >
+                {opponents.map((p, idx) => (
+                  <OpponentHud
+                    key={p.id ?? idx}
+                    player={p}
+                    rot={0}
+                    isTurn={p.name === currentPlayerName}
+                    onSecretSelect={handleSelectOpponentSecret}
+                    selectedSecret={selectedOpponentSecret}
+                    onPlayerSelect={handleSelectOpponent}
+                    selectedPlayerId={selectedOpponentId}
+                  />
+                ))}
+              </div>
+            )}
+          </header>
 
-          {/*Botón para abrir gestor de secretos */}
-          <div style={{
-            position: 'absolute',
-            right: '24px',
-            top: '80px',
-            zIndex: 20
-          }}>
-            <button
-              onClick={() => setShowSecretsManager(true)}
+          <main
+            style={{
+              display: "flex",
+              width: "100%",
+              gap: "12px",
+              justifyContent: "space-between",
+              flex: 1,
+              height: "calc(100% - 140px)",
+              padding: "20px",
+            }}
+          >
+            <aside
               style={{
-                padding: '10px 16px',
-                background: 'linear-gradient(135deg, #8b0000, #5c0000)',
-                color: 'white',
-                border: '2px solid rgba(139, 0, 0, 0.5)',
-                borderRadius: '12px',
-                cursor: 'pointer',
-                fontSize: '14px',
-                fontWeight: 600,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 12px rgba(139, 0, 0, 0.4)',
-                transition: 'all 0.2s'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.boxShadow = '0 6px 16px rgba(139, 0, 0, 0.5)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.boxShadow = '0 4px 12px rgba(139, 0, 0, 0.4)';
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                paddingTop: "12px",
+                width: "27%",
               }}
             >
-              <span></span>
-              <span>Mis Secretos</span>
-            </button>
-          </div>
+              <div
+                className="mesa-cards"
+                style={{
+                  //border: "2px solid rgba(232, 14, 28, 1)",
+                  overflowY: "auto",
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "flex-start",
+                  alignContent: "flex-start",
+                  gap: "8px",
+                  width: "100%",
+                  height: "100%",
+                  padding: "12px",
+                  background: "rgba(0,0,0,0.1)",
+                  borderRadius: "12px",
+                  padding: "8px",
+                  cursor: "pointer",
+                  gridColumn: "span 2", // ocupa dos columnas para quedar debajo
+                }}
+                title="Ver sets jugados"
+                onClick={() => setShowSets(true)}
+              >
+                {normalizedMesaSets.length > 0 ? (
+                  normalizedMesaSets.map((set, i) => (
+                    <div
+                      key={`set-${i}-${set.playerId}`}
+                      style={{
+                        background: "rgba(255,255,255,0.1)",
+                        borderRadius: "8px",
+                        padding: "6px",
+                        marginBottom: "8px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          marginBottom: "4px",
+                          color: "#fff",
+                        }}
+                      >
+                        {set.playerName || `Jugador ${set.playerId}`}
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: "4px",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        {set.cards.map((c) => (
+                          <Card key={c.id} label={c.label} w={70} h={100} />
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ opacity: 0.5, fontStyle: "italic" }}>
+                    No hay sets jugados
+                  </div>
+                )}
+              </div>
+            </aside>
+            <section
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                height: "100%",
+                gap: "12px",
+                justifyContent: "space-between",
+                flexGrow: 2,
+              }}
+            >
+              <div
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "12px",
+                  paddingTop: "26px",
+                }}
+              >
+                <TableCenter
+                  remainingDeck={remainingDeck}
+                  gameId={gameId}
+                  playerId={playerId}
+                  discardVersion={discardVersion}
+                />
+                <DraftView
+                  draftCards={draftCards}
+                  loading={draftLoading}
+                  error={draftError}
+                  myHand={myHand}
+                  isMyTurn={isMyTurn}
+                  takeDraftCard={actions.takeDraftCard}
+                  draftSelected={state.draftSelected}
+                  toggleDraftSelect={actions.toggleDraftSelect}
+                />
+              </div>
+              <div>
+                <PlayerHand
+                  hand={myHand}
+                  selectedIds={selected}
+                  onToggle={toggle}
+                  secrets={mySecrets}
+                  showOwnSecrets={true}
+                  onDescartar={handleDescartar}
+                  onJugarSet={handleJugarSet}
+                  onReponer={onReponer}
+                  onPassAction={() => console.log("Pasar acción")}
+                  onEndTurn={onEndTurn}
+                  needToFull={needToFull}
+                  isMyTurn={isMyTurn}
+                  loading={loading}
+                  errorText={error}
+                  disableDraw={disableDraw}
+                  disablePass={false}
+                  disableDiscard={disableDiscard}
+                  disableEndTurn={disableEndTurn}
+                  onSecretSelect={handleSelectMySecret}
+                  selectedSecretIndex={selectedMySecretIndex}
+                />
+              </div>
+            </section>
+            <aside
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                paddingTop: "12px",
+                width: "27%",
+              }}
+            >
+              <p></p>
+            </aside>
+          </main>
 
           {/* Llamada: TableCenter abre la ventana */}
-          <TableCenter
-            remainingDeck={remainingDeck}
-            mesaSets={mesaSets}
-            onOpenSets={() => setShowSets(true)}
-            gameId={gameId}
-            playerId={playerId}
-            discardVersion={discardVersion}
-          />
-
-          {/* Rivales: fila horizontal fija en la parte superior */}
-          {opponents.length > 0 && (
-            <div
-              style={{
-                position: "absolute",
-                top: 12,
-                left: "50%",
-                transform: "translateX(-50%)",
-                display: "flex",
-                gap: 24,
-                alignItems: "flex-start",
-                zIndex: 5,
-              }}
-            >
-              {opponents.map((p, idx) => (
-                <OpponentHud
-                  key={p.id ?? idx}
-                  player={p}
-                  rot={0}
-                  isTurn={p.name === currentPlayerName}
-                  onSecretSelect={handleSelectOpponentSecret}
-                  selectedSecret={selectedOpponentSecret}
-                  onPlayerSelect={handleSelectOpponent}
-                  selectedPlayerId={selectedOpponentId}
-                />
-              ))}
-            </div>
-          )}
 
           {/* Contenedor de botones flotantes */}
-          {(selectedMySecretIndex !== null || selectedOpponentSecret || selectedOpponentId) && (
+          {(selectedMySecretIndex !== null ||
+            selectedOpponentSecret ||
+            selectedOpponentId) && (
             <div
               style={{
                 position: "absolute",
@@ -756,11 +936,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow = "0 6px 16px rgba(30, 136, 229, 0.6)";
+                    e.currentTarget.style.boxShadow =
+                      "0 6px 16px rgba(30, 136, 229, 0.6)";
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(30, 136, 229, 0.4)";
+                    e.currentTarget.style.boxShadow =
+                      "0 4px 12px rgba(30, 136, 229, 0.4)";
                   }}
                 >
                   Revelar mi Secreto
@@ -786,20 +968,24 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow = "0 6px 16px rgba(30, 136, 229, 0.6)";
+                    e.currentTarget.style.boxShadow =
+                      "0 6px 16px rgba(30, 136, 229, 0.6)";
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(30, 136, 229, 0.4)";
+                    e.currentTarget.style.boxShadow =
+                      "0 4px 12px rgba(30, 136, 229, 0.4)";
                   }}
                 >
-                  Revelar Secreto de {
-                    opponents.find(p => String(p.id) === String(selectedOpponentSecret?.opponentId))?.name ?? "Rival"
-                  }
+                  Revelar Secreto de{" "}
+                  {opponents.find(
+                    (p) =>
+                      String(p.id) ===
+                      String(selectedOpponentSecret?.opponentId)
+                  )?.name ?? "Rival"}
                 </button>
               )}
 
-              {/* acciones del jugador */}
               {selectedOpponentId && (
                 <>
                   {/* Acción 1: Pedir Revelar Secreto */}
@@ -915,8 +1101,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             revealedSecretIndexes={myRevealedSecretIndexes}
           />
 
-
-
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
@@ -986,7 +1170,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
                 <PlayedSets
                   grouped={state.playedSetsGrouped}
-                  allSets={state.playedSets}            
+                  allSets={state.playedSets}
                   loading={state.playedSetsLoading}
                   error={state.playedSetsError}
                   currentPlayerId={Number(playerId)}
@@ -997,67 +1181,71 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               </div>
 
               {setToAddCard && (
+                <div
+                  onClick={() => setSetToAddCard(null)}
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    background: "rgba(0,0,0,0.6)",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    zIndex: 200,
+                  }}
+                >
                   <div
-                    onClick={() => setSetToAddCard(null)}
+                    onClick={(e) => e.stopPropagation()}
                     style={{
-                      position: "absolute",
-                      inset: 0,
-                      background: "rgba(0,0,0,0.6)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 200,
+                      background: "#1b1b1b",
+                      padding: "20px",
+                      borderRadius: "10px",
+                      width: "600px",
+                      maxHeight: "80vh",
+                      overflowY: "auto",
+                      color: "white",
                     }}
                   >
+                    <h3>Seleccioná una carta para agregar al set</h3>
                     <div
-                      onClick={(e) => e.stopPropagation()}
+                      style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}
+                    >
+                      {myHand.map((card) => (
+                        <button
+                          key={card.id}
+                          onClick={() =>
+                            handleConfirmAddCard(setToAddCard, card)
+                          }
+                          style={{
+                            background: "#333",
+                            color: "#fff",
+                            padding: "10px 14px",
+                            border: "1px solid #555",
+                            borderRadius: "6px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {card.t}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      onClick={() => setSetToAddCard(null)}
                       style={{
-                        background: "#1b1b1b",
-                        padding: "20px",
-                        borderRadius: "10px",
-                        width: "600px",
-                        maxHeight: "80vh",
-                        overflowY: "auto",
-                        color: "white",
+                        marginTop: "15px",
+                        background: "#444",
+                        color: "#fff",
+                        padding: "6px 10px",
+                        border: "none",
+                        borderRadius: "8px",
+                        cursor: "pointer",
                       }}
                     >
-                      <h3>Seleccioná una carta para agregar al set</h3>
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
-                        {myHand.map((card) => (
-                          <button
-                            key={card.id}
-                            onClick={() => handleConfirmAddCard(setToAddCard, card)}
-                            style={{
-                              background: "#333",
-                              color: "#fff",
-                              padding: "10px 14px",
-                              border: "1px solid #555",
-                              borderRadius: "6px",
-                              cursor: "pointer",
-                            }}
-                          >
-                            {card.t}
-                          </button>
-                        ))}
-                      </div>
-                      
-                      <button
-                        onClick={() => setSetToAddCard(null)}
-                        style={{
-                          marginTop: "15px",
-                          background: "#444",
-                          color: "#fff",
-                          padding: "6px 10px",
-                          border: "none",
-                          borderRadius: "8px",
-                          cursor: "pointer",
-                        }}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
+                      Cancelar
+                    </button>
                   </div>
-                )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1097,17 +1285,28 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
                 }}
               >
-                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                <h3
+                  style={{
+                    margin: "0 0 16px 0",
+                    color: "#f0eade",
+                    fontSize: "1.5rem",
+                  }}
+                >
                   ¿Revelar tu secreto?
                 </h3>
-                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                <p
+                  style={{
+                    margin: "0 0 24px 0",
+                    lineHeight: 1.5,
+                    fontSize: "1.1rem",
+                  }}
+                >
                   ¿Estás seguro de que quieres revelar tu secreto{" "}
-                  <strong>
-                    {mySecrets[selectedMySecretIndex]}
-                  </strong>
-                  ?
+                  <strong>{mySecrets[selectedMySecretIndex]}</strong>?
                 </p>
-                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                <div
+                  style={{ display: "flex", gap: 16, justifyContent: "center" }}
+                >
                   <button
                     onClick={handleConfirmRevealMySecret}
                     style={{
@@ -1121,8 +1320,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#218838")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#28a745")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#218838")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#28a745")
+                    }
                   >
                     Sí, revelar
                   </button>
@@ -1139,8 +1342,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#5a6268")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#6c757d")
+                    }
                   >
                     Cancelar
                   </button>
@@ -1176,18 +1383,36 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
                 }}
               >
-                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                <h3
+                  style={{
+                    margin: "0 0 16px 0",
+                    color: "#f0eade",
+                    fontSize: "1.5rem",
+                  }}
+                >
                   ¿Revelar secreto del rival?
                 </h3>
-                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                <p
+                  style={{
+                    margin: "0 0 24px 0",
+                    lineHeight: 1.5,
+                    fontSize: "1.1rem",
+                  }}
+                >
                   ¿Estás seguro de que quieres revelar el secreto{" "}
                   <strong>#{selectedOpponentSecret.index + 1}</strong> de{" "}
                   <strong>
-                    {opponents.find(p => String(p.id) === String(selectedOpponentSecret.opponentId))?.name ?? "este jugador"}
+                    {opponents.find(
+                      (p) =>
+                        String(p.id) ===
+                        String(selectedOpponentSecret.opponentId)
+                    )?.name ?? "este jugador"}
                   </strong>
                   ?
                 </p>
-                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                <div
+                  style={{ display: "flex", gap: 16, justifyContent: "center" }}
+                >
                   <button
                     onClick={handleConfirmRevealOpponentSecret}
                     style={{
@@ -1201,8 +1426,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#218838")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#28a745")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#218838")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#28a745")
+                    }
                   >
                     Sí, revelar
                   </button>
@@ -1219,8 +1448,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#5a6268")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#6c757d")
+                    }
                   >
                     Cancelar
                   </button>
@@ -1256,17 +1489,33 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
                 }}
               >
-                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                <h3
+                  style={{
+                    margin: "0 0 16px 0",
+                    color: "#f0eade",
+                    fontSize: "1.5rem",
+                  }}
+                >
                   ¿Estás seguro?
                 </h3>
-                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                <p
+                  style={{
+                    margin: "0 0 24px 0",
+                    lineHeight: 1.5,
+                    fontSize: "1.1rem",
+                  }}
+                >
                   ¿Quieres pedirle a{" "}
                   <strong>
-                    {opponents.find((p) => String(p.id) === String(selectedOpponentId))?.name ?? "este jugador"}
+                    {opponents.find(
+                      (p) => String(p.id) === String(selectedOpponentId)
+                    )?.name ?? "este jugador"}
                   </strong>{" "}
                   que revele uno de sus secretos?
                 </p>
-                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                <div
+                  style={{ display: "flex", gap: 16, justifyContent: "center" }}
+                >
                   <button
                     onClick={handleConfirmRevealRequest}
                     style={{
@@ -1280,8 +1529,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#218838")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#28a745")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#218838")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#28a745")
+                    }
                   >
                     Sí, pedir revelar
                   </button>
@@ -1298,8 +1551,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#5a6268")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#6c757d")
+                    }
                   >
                     Cancelar
                   </button>
