@@ -1,0 +1,362 @@
+/* Overlay principal */
+.role-reveal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.98) 100%);
+  animation: fadeIn 0.8s ease-in;
+}
+
+.role-reveal-overlay.outro {
+  animation: fadeOut 1s ease-out forwards;
+}
+
+/* Container principal */
+.role-reveal-container {
+  position: relative;
+  width: 100%;
+  max-width: 800px;
+  padding: 40px;
+  text-align: center;
+  z-index: 2;
+}
+
+/* Fases */
+.reveal-phase {
+  animation: slideIn 0.6s ease-out;
+}
+
+/* INTRO PHASE */
+.intro-phase .reveal-text {
+  font-size: 32px;
+  font-weight: 300;
+  color: #f0eade;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.pulse {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+/* ROLE PHASE */
+.role-phase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.role-icon-large {
+  font-size: 120px;
+  animation: iconReveal 1s ease-out, float 3s ease-in-out infinite;
+  filter: drop-shadow(0 0 40px currentColor);
+}
+
+.role-phase.murderer .role-icon-large {
+  color: #ff4444;
+  text-shadow: 0 0 60px rgba(255, 68, 68, 0.8);
+}
+
+.role-phase.accomplice .role-icon-large {
+  color: #ffa500;
+  text-shadow: 0 0 60px rgba(255, 165, 0, 0.8);
+}
+
+.role-title-large {
+  font-size: 56px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+  animation: textReveal 0.8s ease-out;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.8);
+}
+
+.role-phase.murderer .role-title-large {
+  color: #ff6666;
+  background: linear-gradient(135deg, #ff4444 0%, #cc0000 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.role-phase.accomplice .role-title-large {
+  color: #ffb84d;
+  background: linear-gradient(135deg, #ffa500 0%, #cc8400 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.role-subtitle {
+  font-size: 20px;
+  font-weight: 400;
+  color: rgba(240, 234, 222, 0.8);
+  max-width: 600px;
+  margin: 0 auto;
+  line-height: 1.6;
+  animation: fadeInUp 1s ease-out 0.3s both;
+}
+
+/* PARTNER PHASE */
+.partner-phase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+}
+
+.partner-intro {
+  font-size: 28px;
+  font-weight: 300;
+  color: rgba(240, 234, 222, 0.7);
+  letter-spacing: 2px;
+  animation: fadeInUp 0.6s ease-out;
+}
+
+.partner-card {
+  background: linear-gradient(145deg, rgba(40, 20, 20, 0.9) 0%, rgba(20, 10, 10, 0.9) 100%);
+  border: 3px solid rgba(255, 165, 0, 0.5);
+  border-radius: 20px;
+  padding: 48px 64px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), 0 0 40px rgba(255, 165, 0, 0.3);
+  animation: cardReveal 0.8s ease-out 0.2s both;
+  transform-style: preserve-3d;
+}
+
+.partner-icon {
+  font-size: 80px;
+  margin-bottom: 16px;
+  animation: float 3s ease-in-out infinite;
+  filter: drop-shadow(0 0 20px rgba(255, 165, 0, 0.6));
+}
+
+.partner-name {
+  font-size: 48px;
+  font-weight: 800;
+  color: #ffb84d;
+  text-shadow: 0 4px 12px rgba(0, 0, 0, 0.6), 0 0 30px rgba(255, 165, 0, 0.4);
+  letter-spacing: 2px;
+  margin: 12px 0;
+}
+
+.partner-role {
+  font-size: 20px;
+  font-weight: 600;
+  color: rgba(255, 165, 0, 0.8);
+  text-transform: uppercase;
+  letter-spacing: 3px;
+}
+
+.partner-warning {
+  font-size: 18px;
+  font-weight: 400;
+  color: rgba(240, 234, 222, 0.7);
+  max-width: 500px;
+  line-height: 1.6;
+  animation: fadeInUp 1s ease-out 0.5s both;
+}
+
+/* OUTRO PHASE */
+.outro-phase .reveal-text {
+  font-size: 36px;
+  font-weight: 300;
+  color: #f0eade;
+  letter-spacing: 3px;
+}
+
+.fade-out {
+  animation: fadeOut 1.5s ease-out forwards;
+}
+
+/* Efectos de fondo */
+.reveal-bg-effects {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.reveal-particles {
+  position: absolute;
+  inset: 0;
+  background-image: 
+    radial-gradient(2px 2px at 20% 30%, rgba(255, 68, 68, 0.3), transparent),
+    radial-gradient(2px 2px at 60% 70%, rgba(255, 165, 0, 0.3), transparent),
+    radial-gradient(1px 1px at 50% 50%, rgba(255, 255, 255, 0.2), transparent),
+    radial-gradient(1px 1px at 80% 10%, rgba(255, 68, 68, 0.2), transparent);
+  background-size: 200% 200%;
+  animation: particlesFloat 20s linear infinite;
+}
+
+.reveal-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    circle at center,
+    rgba(255, 68, 68, 0.15) 0%,
+    transparent 50%
+  );
+  animation: glowPulse 3s ease-in-out infinite;
+}
+
+/* ANIMACIONES */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes iconReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(-180deg);
+  }
+  60% {
+    transform: scale(1.2) rotate(10deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes textReveal {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.8);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardReveal {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) rotateY(-90deg) scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) rotateY(0) scale(1);
+  }
+}
+
+@keyframes particlesFloat {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 100% 100%;
+  }
+}
+
+@keyframes glowPulse {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.1);
+  }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .role-icon-large {
+    font-size: 80px;
+  }
+  
+  .role-title-large {
+    font-size: 36px;
+  }
+  
+  .role-subtitle {
+    font-size: 16px;
+  }
+  
+  .partner-intro {
+    font-size: 20px;
+  }
+  
+  .partner-card {
+    padding: 32px 40px;
+  }
+  
+  .partner-icon {
+    font-size: 60px;
+  }
+  
+  .partner-name {
+    font-size: 32px;
+  }
+  
+  .partner-role {
+    font-size: 16px;
+  }
+  
+  .partner-warning {
+    font-size: 14px;
+  }
+}
