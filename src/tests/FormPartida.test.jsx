@@ -20,32 +20,104 @@ vi.mock("../services/apiService.js", () => ({
 }));
 
 describe("FormPartida", () => {
-  it("impide valores fuera de rango en jugadores", async () => {
-    useNavigate.mockReturnValue(vi.fn());
-
-    render(<FormPartida />);
-    const nombreInput = screen.getByPlaceholderText(/Escribi tu nombre/i);
-    const jugadoresInput = screen.getByText(/Cantidad de Jugadores/i);
-    
-    await userEvent.type(nombreInput, "juan");
-    await userEvent.type(jugadoresInput, "10");
-    await userEvent.click(screen.getByRole("button", { name: /continuar/i }));
-
-    // Aunque el usuario intente poner 10, el input tiene max=6
-    expect(screen.getByText(/La cantidad de jugadores debe estar entre 2 y 6/i)).toBeInTheDocument();
+  beforeEach(() => {
+    // Mock localStorage con player_id
+    const store = { player_id: '1' };
+    global.localStorage = {
+      getItem: vi.fn((key) => store[key] || null),
+      setItem: vi.fn((key, value) => { store[key] = value; }),
+      clear: vi.fn(() => { Object.keys(store).forEach(key => delete store[key]); }),
+    };
   });
 
-    it("si pasa validaciones, navega a /lobby", async () => {
-      const navigateMock = vi.fn();
-      useNavigate.mockReturnValue(navigateMock);
-      const fakeGame = { id: 123 };
-      gameService.create.mockResolvedValue(fakeGame);
-      
-      render(<FormPartida />);
-      await userEvent.type(screen.getByPlaceholderText(/Escribi tu nombre/i), "Ada");
-      await userEvent.type(screen.getByRole("spinbutton"), "4");
-      await userEvent.click(screen.getByRole("button", { name: /Continuar/i }));
-  
-      expect(navigateMock).toHaveBeenCalledWith(`/lobby/${fakeGame.id}`);
-    });
+  it("renderiza el formulario con select de jugadores", () => {
+    useNavigate.mockReturnValue(vi.fn());
+    render(<FormPartida />);
+    
+    expect(screen.getByText(/Crear Partida/i)).toBeInTheDocument();
+    expect(screen.getByText(/Nombre de la partida/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cantidad de Jugadores/i)).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toBeInTheDocument(); // El select
+  });
+
+  it("renderiza checkbox de contraseña", () => {
+    useNavigate.mockReturnValue(vi.fn());
+    render(<FormPartida />);
+    
+    expect(screen.getByText(/¿Contraseña?/i)).toBeInTheDocument();
+  });
+
+  it("muestra input de contraseña cuando se marca el checkbox", async () => {
+    useNavigate.mockReturnValue(vi.fn());
+    render(<FormPartida />);
+    
+    const checkbox = screen.getByRole('checkbox');
+    await userEvent.click(checkbox);
+    
+    expect(screen.getByPlaceholderText(/Ingresa una contraseña/i)).toBeInTheDocument();
+  });
+
+  it("muestra error si se marca contraseña pero no se ingresa", async () => {
+    useNavigate.mockReturnValue(vi.fn());
+    render(<FormPartida />);
+    
+    const checkbox = screen.getByRole('checkbox');
+    await userEvent.click(checkbox);
+    await userEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+    
+    expect(screen.getByText(/Debes ingresar una contraseña/i)).toBeInTheDocument();
+  });
+
+  it("crea partida sin contraseña correctamente", async () => {
+    const navigateMock = vi.fn();
+    useNavigate.mockReturnValue(navigateMock);
+    const fakeGame = { id: '123abc' };
+    gameService.create.mockResolvedValue(fakeGame);
+    
+    render(<FormPartida />);
+    
+    const select = screen.getByRole('combobox');
+    await userEvent.selectOptions(select, '4');
+    await userEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+
+    expect(gameService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        player_id: 1,
+        max_players: 4,
+        private: false,
+        password: null
+      })
+    );
+    expect(navigateMock).toHaveBeenCalledWith(`/lobby/${fakeGame.id}`);
+  });
+
+  it("crea partida con contraseña correctamente", async () => {
+    const navigateMock = vi.fn();
+    useNavigate.mockReturnValue(navigateMock);
+    const fakeGame = { id: '456def' };
+    gameService.create.mockResolvedValue(fakeGame);
+    
+    render(<FormPartida />);
+    
+    const checkbox = screen.getByRole('checkbox');
+    await userEvent.click(checkbox);
+    
+    const passwordInput = screen.getByPlaceholderText(/Ingresa una contraseña/i);
+    await userEvent.type(passwordInput, 'micontraseña123');
+    
+    const select = screen.getByRole('combobox');
+    await userEvent.selectOptions(select, '5');
+    
+    await userEvent.click(screen.getByRole("button", { name: /Continuar/i }));
+
+    expect(gameService.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        player_id: 1,
+        max_players: 5,
+        private: false,
+        password: 'micontraseña123'
+      })
+    );
+    expect(navigateMock).toHaveBeenCalledWith(`/lobby/${fakeGame.id}`);
+  });
 });

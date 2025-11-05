@@ -1,5 +1,5 @@
 import secretFront from "../../assets/cards/05-secret_front.png"; // oculto
-import secretBack from "../../assets/cards/06-secret_back.png";   // revelado genérico
+import secretBack from "../../assets/cards/06-secret_back.png"; // revelado genérico
 import secretMurderer from "../../assets/cards/03-secret_murderer.png";
 import secretAccomplice from "../../assets/cards/04-secret_accomplice.png";
 
@@ -37,19 +37,27 @@ export default function OpponentBox({
     ? `🤝 ${displayName}` 
     : displayName;
 
-  const secretsCount =
-    Array.isArray(player?.secrets) ? player.secrets.length
-    : (Number.isFinite(player?.secretsCount) ? player.secretsCount : 3);
+  const secretsCount = Array.isArray(player?.secrets)
+    ? player.secrets.length
+    : Number.isFinite(player?.secretsCount)
+    ? player.secretsCount
+    : 3;
 
   const isRevealed = (s) => {
     if (!s) return false;
     const v =
-      s.revealed ?? s.is_revealed ?? s.visible ?? s.status ?? s.state ?? s.visibility;
+      s.revealed ??
+      s.is_revealed ??
+      s.visible ??
+      s.status ??
+      s.state ??
+      s.visibility;
     if (typeof v === "boolean") return v;
     if (typeof v === "string")
-      return ["revealed","revelado","revelada","visible"].includes(v.toLowerCase());
+      return ["revealed", "revelado", "revelada", "visible"].includes(
+        v.toLowerCase()
+      );
     return false;
-
   };
 
   const normalize = (s) => {
@@ -88,16 +96,25 @@ export default function OpponentBox({
         minWidth: 96,
       }}
     >
-      <div className="secrets" style={{ display: "flex", gap: 6, justifyContent: "center" }}>
+      <div
+        className="secrets"
+        style={{ display: "flex", gap: 6, justifyContent: "center" }}
+      >
         {Array.from({ length: secretsCount }).map((_, i) => {
-          const secret = Array.isArray(player.secrets) ? player.secrets[i] : undefined;
+          const secret = Array.isArray(player.secrets)
+            ? player.secrets[i]
+            : undefined;
           const src = pickImg(secret);
           const revealed = isRevealed(secret);
           return (
             <img
               key={i}
               src={src}
-              alt={revealed ? `Secreto revelado ${i + 1}` : `Secreto oculto ${i + 1}`}
+              alt={
+                revealed
+                  ? `Secreto revelado ${i + 1}`
+                  : `Secreto oculto ${i + 1}`
+              }
               width={56}
               height={80}
               style={{
@@ -109,15 +126,21 @@ export default function OpponentBox({
                 objectFit: "cover",
                 background: "rgba(0,0,0,0.15)",
                 cursor: onSecretSelect ? "pointer" : "default",
-                transform: selectedIndex === i ? "translateY(-10px) scale(1.03)" : "translateY(0) scale(1)",
+                transform:
+                  selectedIndex === i
+                    ? "translateY(-10px) scale(1.03)"
+                    : "translateY(0) scale(1)",
                 transition: "transform 120ms ease, box-shadow 120ms ease",
               }}
               onError={(e) => {
-                e.currentTarget.src = revealed ? secretBack : secretFront; 
+                e.currentTarget.src = revealed ? secretBack : secretFront;
               }}
               onClick={() => {
                 if (typeof onSecretSelect === "function") {
-                  onSecretSelect(player?.id ?? player?.player_id ?? player?.uid ?? null, i);
+                  onSecretSelect(
+                    player?.id ?? player?.player_id ?? player?.uid ?? null,
+                    i
+                  );
                 }
               }}
             />
@@ -130,7 +153,9 @@ export default function OpponentBox({
         style={{
           transform: `rotate(${innerRot}deg)`,
           marginTop: 6,
-          fontSize: 14,
+          fontSize: 16,
+          fontWeight: isPlayerSelected || isMurderer || isAccomplice ? 700 : 600,
+          color: isMurderer ? "#ff6666" : isAccomplice ? "#ffb84d" : "#f0eade",
           whiteSpace: "nowrap",
           cursor: onPlayerSelect ? "pointer" : "default",
           padding: "6px 12px",
@@ -142,10 +167,13 @@ export default function OpponentBox({
             : isPlayerSelected 
             ? "rgba(255, 215, 0, 0.3)" 
             : "rgba(0, 0, 0, 0.7)",
-          border: isPlayerSelected ? "2px solid gold" : isMurderer ? "2px solid #ff4444" : isAccomplice ? "2px solid #ffa500" : "2px solid rgba(255, 255, 255, 0.2)",
-          transition: "all 120ms ease",
-          fontWeight: isPlayerSelected || isMurderer || isAccomplice ? 700 : 500,
-          color: isMurderer ? "#ff6666" : isAccomplice ? "#ffb84d" : "#f0eade",
+          border: isPlayerSelected 
+            ? "2px solid gold" 
+            : isMurderer 
+            ? "2px solid #ff4444" 
+            : isAccomplice 
+            ? "2px solid #ffa500" 
+            : "2px solid rgba(255, 255, 255, 0.2)",
           textShadow: isMurderer || isAccomplice 
             ? "0 0 10px rgba(0, 0, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5)" 
             : "0 2px 4px rgba(0, 0, 0, 0.5)",
@@ -154,10 +182,13 @@ export default function OpponentBox({
             : isAccomplice 
             ? "0 4px 12px rgba(255, 165, 0, 0.4)"
             : "0 2px 6px rgba(0, 0, 0, 0.3)",
+          transition: "all 120ms ease",
         }}
         onClick={() => {
           if (typeof onPlayerSelect === "function") {
-            onPlayerSelect(player?.id ?? player?.player_id ?? player?.uid ?? null);
+            onPlayerSelect(
+              player?.id ?? player?.player_id ?? player?.uid ?? null
+            );
           }
         }}
       >

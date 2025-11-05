@@ -63,13 +63,21 @@ export default function Lobby () {
 
     const handleGameCancelled = (data) => {
       console.log("Partida cancelada por el host:", data.message);
-      alert("El host ha cancelado la partida. Serás redirigido.");
       navigate("/listarpartida");
+    };
+
+    const handlePlayerLeft = (data) => {
+      console.log("Jugador abandonó:", data);
+      if (data.players) {
+        setPlayers(data.players);
+        setCount(data.players.length);
+      }
     };
 
     WSService.on('player_joined', handlePlayerJoined);
     WSService.on('game_started', handleGameStarted);
     WSService.on('game_cancelled', handleGameCancelled);
+    WSService.on('player_left', handlePlayerLeft);
     WSService.on('connected', handleConnected);
     WSService.on('disconnected', handleDisconnected);
     WSService.on('error', handleError);
@@ -82,6 +90,7 @@ export default function Lobby () {
       WSService.off('player_joined', handlePlayerJoined);
       WSService.off('game_started', handleGameStarted);
       WSService.off('game_cancelled', handleGameCancelled);
+      WSService.off('player_left', handlePlayerLeft);
       WSService.off('connected', handleConnected);
       WSService.off('disconnected', handleDisconnected);
       WSService.off('error', handleError);
@@ -139,15 +148,9 @@ const handleSubmitStart = async (e) => {
   };
 };
 
-    async function Finish(e) {
+  async function FinishHost(e) {
     e.preventDefault();
     console.log("el gameId es ", gameId);
-
-    // AGREGADO: Verificar que sea el host
-    if (!isHost) {
-      alert("Solo el host puede iniciar la partida.");
-      return;
-    }
     if (!playerId || playerId === 'null' || playerId === 'undefined') {
       alert("Error: No se encontró ID del jugador. Por favor, regresa al registro.");
       navigate("/");
@@ -160,18 +163,40 @@ const handleSubmitStart = async (e) => {
 
     try {
       console.log("Host ha cancelado la partida...");
-
-
       const result = await gameService.cancelGame({
         gameId: String(gameId),
         playerId: parseInt(playerId),
       });
       console.log("Partida ha sido cancelada exitosamente:", result);
-      
-
       // El WebSocket notificará a todos automáticamente
     } catch (error) {
       console.error("❌ Error al cancelar partida:", error);
+    }
+  };
+
+  async function QuitPlayer(e) {
+    e.preventDefault();
+    if (!playerId || playerId === 'null' || playerId === 'undefined') {
+      alert("Error: No se encontró ID del jugador. Por favor, regresa al registro.");
+      navigate("/");
+      return;
+    }
+    if (!gameId) {
+      alert("Error: No se encontró ID de la partida.");
+      return;
+    }
+    try {
+      console.log("un jugador abandono el lobby");
+      const result = await gameService.quitGame({
+        gameId: String(gameId),
+        playerId: parseInt(playerId),
+      });
+      console.log("el jugador ha abandonado exitosamente:", result);
+      navigate('/listarpartida', { replace: true });
+
+    }
+    catch (error) {
+      console.log("error al abandonar el lobby", error);
     }
   };
 
@@ -258,9 +283,13 @@ const handleSubmitStart = async (e) => {
         </div>
       )}
 
-      {isHost && (
-        <button className="finish-button" onClick={Finish} style={{marginTop: '15px'}}>
+      {isHost ? (
+        <button className="finish-button" onClick={FinishHost} style={{marginTop: '15px'}}>
           cancelar partida
+        </button>
+      ) : (
+        <button className="finish-button" onClick={QuitPlayer} style={{marginTop: '15px'}}>
+          salir del lobby
         </button>
       )}
     </div>
