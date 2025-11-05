@@ -15,6 +15,9 @@ export default function OpponentHud({
   // selección de jugador completo
   onPlayerSelect = null,
   selectedPlayerId = null,
+  // información de roles
+  murdererInfo = null,
+  accompliceInfo = null,
 }) {
   // --- MODO GROUP: si viene un array de players, delega a OpponentBox por cada uno
   if (Array.isArray(players) && players.length > 0) {
@@ -34,6 +37,8 @@ export default function OpponentHud({
             }
             onPlayerSelect={onPlayerSelect}
             isPlayerSelected={selectedPlayerId != null && String(selectedPlayerId) === String(p?.id)}
+            murdererInfo={murdererInfo}
+            accompliceInfo={accompliceInfo}
           />
         ))}
       </div>
@@ -55,6 +60,8 @@ export default function OpponentHud({
         }
         onPlayerSelect={onPlayerSelect}
         isPlayerSelected={selectedPlayerId != null && String(selectedPlayerId) === String(player?.id)}
+        murdererInfo={murdererInfo}
+        accompliceInfo={accompliceInfo}
       />
     );
   }

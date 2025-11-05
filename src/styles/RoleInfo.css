@@ -1,0 +1,83 @@
+/* Contenedor principal de información de roles */
+.role-info-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 1000;
+  pointer-events: none;
+}
+
+.role-info-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+/* Tarjeta de rol individual */
+.role-card {
+  padding: 10px 16px;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  backdrop-filter: blur(10px);
+  border: 2px solid;
+  transition: all 0.3s ease;
+}
+
+.role-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+/* Estilos específicos para el asesino */
+.murderer-card {
+  background: linear-gradient(135deg, rgba(139, 0, 0, 0.9) 0%, rgba(90, 0, 0, 0.9) 100%);
+  border-color: #ff4444;
+}
+
+/* Estilos específicos para el cómplice */
+.accomplice-card {
+  background: linear-gradient(135deg, rgba(139, 69, 19, 0.9) 0%, rgba(90, 45, 12, 0.9) 100%);
+  border-color: #ffa500;
+}
+
+/* Nombre con emoji */
+.role-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+}
+
+/* Animación de entrada */
+@keyframes fadeInSlide {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.role-card {
+  animation: fadeInSlide 0.5s ease-out;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .role-info-container {
+    top: 10px;
+    right: 10px;
+  }
+  
+  .role-card {
+    padding: 8px 12px;
+  }
+  
+  .role-name {
+    font-size: 14px;
+  }
+}

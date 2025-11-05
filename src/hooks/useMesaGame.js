@@ -14,6 +14,12 @@ export function useMesaGame({ gameId, playerId }) {
   const [finished, setFinished] = useState(false);
   const [winner, setWinner] = useState(null);
   const [mySecrets, setMySecrets] = useState([]);
+  
+  // Estados para rastrear al asesino y cómplice
+  const [murdererInfo, setMurdererInfo] = useState(null); // { playerId, playerName }
+  const [accompliceInfo, setAccompliceInfo] = useState(null); // { playerId, playerName }
+  const [myRole, setMyRole] = useState(null); // "murderer", "accomplice", o null
+  const [allPlayersSecrets, setAllPlayersSecrets] = useState({}); // { playerId: secrets[] }
 
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
@@ -102,8 +108,71 @@ export function useMesaGame({ gameId, playerId }) {
       const data = await api(url, { method: "GET", playerId });
       const arr = Array.isArray(data?.secrets) ? data.secrets : Array.isArray(data) ? data : [];
       setMySecrets(arr);
+      
+      // Identificar el rol del jugador actual
+      const hasMurderer = arr.some(s => s === "You're the Murderer!!");
+      const hasAccomplice = arr.some(s => s === "You're the Accomplice!" || s === "You're the Accomplice!!");
+      
+      if (hasMurderer) {
+        setMyRole("murderer");
+      } else if (hasAccomplice) {
+        setMyRole("accomplice");
+      } else {
+        setMyRole(null);
+      }
     } catch {
       setMySecrets(["S1", "S2", "S3"]); // fallback visual
+    }
+  }, [gameId, playerId]);
+
+  // Función para cargar los secretos de todos los jugadores
+  // Acepta una lista de jugadores como parámetro
+  const loadingSecretsRef = useRef(false);
+  const loadedSecretsRef = useRef(false);
+  
+  const loadAllPlayersSecrets = useCallback(async (players) => {
+    if (!gameId || !players || !Array.isArray(players) || players.length === 0) return;
+    
+    // Evitar cargas duplicadas
+    if (loadingSecretsRef.current || loadedSecretsRef.current) {
+      console.log("⏭️ Saltando carga de secretos (ya cargado o en proceso)");
+      return;
+    }
+    
+    loadingSecretsRef.current = true;
+    console.log("🔄 Cargando secretos de", players.length, "jugadores...");
+    
+    try {
+      const secretsMap = {};
+      
+      // Cargar los secretos de cada jugador
+      for (const player of players) {
+        try {
+          const url = `/game/${encodeURIComponent(gameId)}/secretos?player_id=${player.id}`;
+          const data = await api(url, { method: "GET", playerId });
+          const secrets = Array.isArray(data?.secrets) ? data.secrets : [];
+          
+          secretsMap[player.id] = secrets;
+          
+          // Identificar al asesino y al cómplice
+          if (secrets.includes("You're the Murderer!!")) {
+            setMurdererInfo({ playerId: player.id, playerName: player.name });
+          }
+          if (secrets.includes("You're the Accomplice!") || secrets.includes("You're the Accomplice!!")) {
+            setAccompliceInfo({ playerId: player.id, playerName: player.name });
+          }
+        } catch (error) {
+          console.error(`Error cargando secretos del jugador ${player.id}:`, error);
+        }
+      }
+      
+      setAllPlayersSecrets(secretsMap);
+      loadedSecretsRef.current = true;
+      console.log("✅ Secretos cargados correctamente");
+    } catch (error) {
+      console.error("Error cargando secretos de todos los jugadores:", error);
+    } finally {
+      loadingSecretsRef.current = false;
     }
   }, [gameId, playerId]);
 
@@ -802,18 +871,16 @@ function showCardPickerModal(hand = []) {
     refreshPlayedSets,
   ]);
 
+  // Reducir polling - usar WebSocket en su lugar cuando sea posible
   useEffect(() => {
     if (!gameId) return;
+    // Aumentar el intervalo de polling a 5 segundos para reducir carga
     const id = setInterval(() => {
       refreshTurnInfo();
       refreshDecksCount();
-    }, POLL_MS);
+    }, 5000); // 5 segundos en lugar de 2.5
     return () => clearInterval(id);
   }, [gameId, playerId, refreshTurnInfo, refreshDecksCount]);
-
-  // ⚠️ Polling eliminado: ahora usamos WebSocket para sets y draft
-  // Los eventos draft_updated, set_played, set_added_to, set_added_by_ariadne
-  // se manejan en Mesa.jsx
   
   // Carga inicial de sets y draft (solo una vez al inicio)
   useEffect(() => {
@@ -821,6 +888,17 @@ function showCardPickerModal(hand = []) {
     refreshPlayedSets();
     loadDraftCards();
   }, [gameId, refreshPlayedSets, loadDraftCards]);
+
+  // Cargar secretos de todos los jugadores si soy asesino o cómplice
+  // Solo se ejecuta cuando cambia myRole, no en cada render
+  useEffect(() => {
+    // Solo cargar una vez cuando se identifica el rol
+    if (myRole === "murderer" || myRole === "accomplice") {
+      console.log("🔍 Cargando secretos de todos los jugadores (rol detectado)");
+    }
+    // Intencionalmente sin dependencias adicionales para evitar re-cargas
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myRole]);
 
 
   // ===============================
@@ -869,6 +947,11 @@ function showCardPickerModal(hand = []) {
       playedSetsGrouped,
       playedSetsLoading,
       playedSetsError,
+      // Información de asesino y cómplice
+      myRole,
+      murdererInfo,
+      accompliceInfo,
+      allPlayersSecrets,
     },
     actions: {
       onReponer,
@@ -881,6 +964,7 @@ function showCardPickerModal(hand = []) {
       refreshPlayedSets,
       onAddCardSet,
       setDraftCards,
+      loadAllPlayersSecrets,
     },
     helpers: { HAND_TARGET, normalizeCards },
   };

@@ -12,6 +12,8 @@ import EndOverlay from "../components/mesa/EndOverlay.jsx";
 import PlayedSets from "../components/mesa/PlayedSets.jsx";
 import SecretsManager from "../components/SecretsManager.jsx";
 import SecretRevealNotification from "../components/mesa/SecretRevealNotification.jsx";
+import RoleInfo from "../components/mesa/RoleInfo.jsx";
+import RoleReveal from "../components/mesa/RoleReveal.jsx";
 import secretService from "../services/secretService.js";
 import Card from "../components/Card.jsx";
 import WSService from "../services/WSService.js";
@@ -65,6 +67,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     draftError,
     mySecrets,
     showTurnEnded,
+    myRole,
+    murdererInfo,
+    accompliceInfo,
+    allPlayersSecrets,
   } = state;
 
   const {
@@ -75,14 +81,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onAddCardSet,
     refreshPlayedSets,
     setDraftCards,
+    loadAllPlayersSecrets,
   } = actions;
   const { HAND_TARGET, normalizeCards } = helpers;
+
+  // Debug: mostrar estado de cartas y secretos
+  useEffect(() => {
+    console.log("📊 Estado de Mesa:", {
+      myHand: myHand?.length,
+      mySecrets: mySecrets?.length,
+      myRole,
+      murdererInfo,
+      accompliceInfo,
+      allPlayersSecretsKeys: Object.keys(allPlayersSecrets || {})
+    });
+  }, [myHand, mySecrets, myRole, murdererInfo, accompliceInfo, allPlayersSecrets]);
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
   const [showSets, setShowSets] = useState(false);
 
   //Controla el modal de secretos
   const [showSecretsManager, setShowSecretsManager] = useState(false);
+  
+  // Controla la animación de revelación de rol
+  const [showRoleReveal, setShowRoleReveal] = useState(false);
+  const [roleRevealShown, setRoleRevealShown] = useState(false);
 
   // Lista de jugadores de la partida (se carga desde el backend)
   const [playersList, setPlayersList] = useState([]);
@@ -153,19 +176,57 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
 
     loadPlayers();
-    const id = setInterval(loadPlayers, 5000);
+    // Aumentar intervalo a 10 segundos para reducir carga
+    const id = setInterval(loadPlayers, 10000);
     return () => {
       cancelled = true;
       clearInterval(id);
     };
   }, [gameId, playerId]);
 
+  // Cargar secretos de todos los jugadores solo UNA VEZ cuando se detecta el rol
+  useEffect(() => {
+    if ((myRole === "murderer" || myRole === "accomplice") && playersList.length > 0) {
+      console.log("🔍 Cargando secretos de todos los jugadores (única vez)");
+      loadAllPlayersSecrets(playersList);
+    }
+    // Solo depende de myRole - se ejecuta una vez cuando el rol cambia de null a murderer/accomplice
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myRole]);
+
+  // Mostrar animación de revelación de rol cuando se carga la información
+  useEffect(() => {
+    // Verificar localStorage para no mostrar si ya se mostró antes
+    const revealKey = `role_reveal_shown_${gameId}_${playerId}`;
+    const alreadyShown = localStorage.getItem(revealKey);
+    
+    console.log("🎬 Verificando animación de revelación:", {
+      myRole,
+      murdererInfo,
+      accompliceInfo,
+      alreadyShown,
+      roleRevealShown
+    });
+    
+    if (alreadyShown || roleRevealShown) {
+      return;
+    }
+    
+    if (myRole && (myRole === "murderer" || myRole === "accomplice")) {
+      // Mostrar animación siempre que tengamos el rol
+      // El componente RoleReveal manejará si mostrar o no la fase del compañero
+      console.log("✅ Mostrando animación de revelación!");
+      setShowRoleReveal(true);
+      setRoleRevealShown(true);
+      localStorage.setItem(revealKey, "true");
+    }
+    // Ahora depende también de murdererInfo y accompliceInfo para reaccionar cuando lleguen
+  }, [myRole, murdererInfo, accompliceInfo, gameId, playerId, roleRevealShown]);
+
   // Conectar WebSocket y escuchar eventos de secretos revelados
   useEffect(() => {
     if (!gameId) return;
 
-    console.log("🔌 Conectando WebSocket para gameId:", gameId);
-    // Conectar WebSocket
     WSService.connect(gameId);
 
     // Escuchar evento de secreto revelado
@@ -434,13 +495,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Oponentes calculados a partir de playersList (excluye al jugador actual)
   const opponents = useMemo(() => {
     try {
-      return (playersList || []).filter(
-        (p) => String(p.id) !== String(playerId)
-      );
+      return (playersList || [])
+        .filter((p) => String(p.id) !== String(playerId))
+        .map((p) => ({
+          ...p,
+          secrets: allPlayersSecrets?.[p.id] || p.secrets || []
+        }));
     } catch {
       return [];
     }
-  }, [playersList, playerId]);
+  }, [playersList, playerId, allPlayersSecrets]);
 
   const handleSelectOpponentSecret = (opponentId, index) => {
     setSelectedOpponentSecret((prev) => {
@@ -711,46 +775,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
-          <header
-            style={{
-              display: "flex",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            {/* Rivales: fila horizontal fija en la parte superior */}
-            {opponents.length > 0 && (
-              <div
-                style={{
-                  width: "fit-content",
-                  //border: "2px solid rgba(150, 226, 8, 1)",
-                  fontSize: "14px",
-                }}
-              >
-                {opponents.map((p, idx) => (
-                  <OpponentHud
-                    key={p.id ?? idx}
-                    player={p}
-                    rot={0}
-                    isTurn={p.name === currentPlayerName}
-                    onSecretSelect={handleSelectOpponentSecret}
-                    selectedSecret={selectedOpponentSecret}
-                    onPlayerSelect={handleSelectOpponent}
-                    selectedPlayerId={selectedOpponentId}
-                  />
-                ))}
-              </div>
-            )}
-          </header>
-
           <main
             style={{
               display: "flex",
               width: "100%",
               gap: "12px",
               justifyContent: "space-between",
-              flex: 1,
-              height: "calc(100% - 140px)",
+              position: "absolute",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
               padding: "20px",
             }}
           >
@@ -778,7 +813,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   padding: "12px",
                   background: "rgba(0,0,0,0.1)",
                   borderRadius: "12px",
-                  padding: "8px",
                   cursor: "pointer",
                   gridColumn: "span 2", // ocupa dos columnas para quedar debajo
                 }}
@@ -832,21 +866,26 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 alignItems: "center",
                 height: "100%",
                 gap: "12px",
-                justifyContent: "space-between",
+                justifyContent: "flex-end",
                 flexGrow: 2,
               }}
             >
               <div
                 style={{
-                  flex: 1,
+                  position: "absolute",
+                  top: "50%",
+                  left: "50%",
+                  transform: "translate(-50%, -50%)",
                   display: "flex",
                   flexDirection: "column",
                   gap: "12px",
-                  paddingTop: "26px",
+                  alignItems: "center",
                 }}
               >
                 <TableCenter
                   remainingDeck={remainingDeck}
+                  mesaSets={mesaSets}
+                  onOpenSets={() => setShowSets(true)}
                   gameId={gameId}
                   playerId={playerId}
                   discardVersion={discardVersion}
@@ -862,7 +901,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   toggleDraftSelect={actions.toggleDraftSelect}
                 />
               </div>
-              <div>
+              <div style={{ marginBottom: "10px" }}>
                 <PlayerHand
                   hand={myHand}
                   selectedIds={selected}
@@ -884,6 +923,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   disableEndTurn={disableEndTurn}
                   onSecretSelect={handleSelectMySecret}
                   selectedSecretIndex={selectedMySecretIndex}
+                  revealedSecretIndexes={myRevealedSecretIndexes}
                 />
               </div>
             </section>
@@ -900,7 +940,36 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </aside>
           </main>
 
-          {/* Llamada: TableCenter abre la ventana */}
+          {/* Rivales: fila horizontal fija en la parte superior */}
+          {opponents.length > 0 && (
+            <div
+              style={{
+                position: "absolute",
+                top: 12,
+                left: "50%",
+                transform: "translateX(-50%)",
+                display: "flex",
+                gap: 24,
+                alignItems: "flex-start",
+                zIndex: 5,
+              }}
+            >
+              {opponents.map((p, idx) => (
+                <OpponentHud
+                  key={p.id ?? idx}
+                  player={p}
+                  rot={0}
+                  isTurn={p.name === currentPlayerName}
+                  onSecretSelect={handleSelectOpponentSecret}
+                  selectedSecret={selectedOpponentSecret}
+                  onPlayerSelect={handleSelectOpponent}
+                  selectedPlayerId={selectedOpponentId}
+                  murdererInfo={murdererInfo}
+                  accompliceInfo={accompliceInfo}
+                />
+              ))}
+            </div>
+          )}
 
           {/* Contenedor de botones flotantes */}
           {(selectedMySecretIndex !== null ||
@@ -1076,31 +1145,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          {/* Mano del jugador */}
-          <PlayerHand
-            hand={myHand}
-            selectedIds={selected}
-            onToggle={toggle}
-            secrets={mySecrets}
-            showOwnSecrets={true}
-            onDescartar={handleDescartar}
-            onJugarSet={handleJugarSet}
-            onReponer={onReponer}
-            onPassAction={() => console.log("Pasar acción")}
-            onEndTurn={onEndTurn}
-            needToFull={needToFull}
-            isMyTurn={isMyTurn}
-            loading={loading}
-            errorText={error}
-            disableDraw={disableDraw}
-            disablePass={false}
-            disableDiscard={disableDiscard}
-            disableEndTurn={disableEndTurn}
-            onSecretSelect={handleSelectMySecret}
-            selectedSecretIndex={selectedMySecretIndex}
-            revealedSecretIndexes={myRevealedSecretIndexes}
-          />
-
           {showTurnEnded && (
             <div className="turn-ended-overlay">
               <div className="turn-ended-message">
@@ -1255,6 +1299,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               gameId={gameId}
               playerId={playerId}
               onClose={() => setShowSecretsManager(false)}
+            />
+          )}
+
+          {/* Animación de revelación de rol */}
+          {showRoleReveal && (
+            <RoleReveal
+              myRole={myRole}
+              murdererInfo={murdererInfo}
+              accompliceInfo={accompliceInfo}
+              totalPlayers={playersList.length}
+              onClose={() => setShowRoleReveal(false)}
             />
           )}
 
