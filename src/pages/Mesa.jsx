@@ -125,6 +125,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [endGameWinner, setEndGameWinner] = useState(null);
   const [endGameReason, setEndGameReason] = useState(null);
 
+  // Estados para desgracia social
+  const [socialDisgraceNotification, setSocialDisgraceNotification] = useState(null); // { playerName, type: "social_disgrace" | "forever_social_disgrace" }
+  const [localPlayerInDisgrace, setLocalPlayerInDisgrace] = useState(false);
+  const [disgraceQueue, setDisgraceQueue] = useState([]); // Cola de notificaciones de desgracia
+  const [isShowingDisgraceNotification, setIsShowingDisgraceNotification] = useState(false);
+
   function normalizeLabel(label) {
     if (!label) return "?";
     return label
@@ -222,6 +228,98 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     }
     // Ahora depende también de murdererInfo y accompliceInfo para reaccionar cuando lleguen
   }, [myRole, murdererInfo, accompliceInfo, gameId, playerId, roleRevealShown]);
+
+  // Procesar cola de notificaciones de desgracia social
+  useEffect(() => {
+    // Solo procesar si no hay notificación activa Y hay elementos en la cola
+    if (isShowingDisgraceNotification || disgraceQueue.length === 0) return;
+
+    // Tomar la primera notificación de la cola
+    const nextNotification = disgraceQueue[0];
+    setIsShowingDisgraceNotification(true);
+    
+    // Mostrar la notificación
+    setSocialDisgraceNotification(nextNotification);
+
+    // Determinar duración según el tipo o usar duración personalizada
+    let duration = 4000; // Por defecto
+    if (nextNotification.duration) {
+      duration = nextNotification.duration;
+    } else if (nextNotification.type === "forever_social_disgrace") {
+      duration = 5000;
+    } else if (nextNotification.type === "removed") {
+      duration = 3000;
+    }
+
+    // Ocultar y pasar a la siguiente después de la duración
+    const timeoutId = setTimeout(() => {
+      setSocialDisgraceNotification(null);
+      setIsShowingDisgraceNotification(false);
+      // Remover de la cola usando callback para evitar dependencia
+      setDisgraceQueue(prev => prev.slice(1));
+    }, duration);
+
+    // Cleanup: cancelar timeout si el componente se desmonta
+    return () => clearTimeout(timeoutId);
+  }, [disgraceQueue.length, isShowingDisgraceNotification]);
+
+  // Detectar victoria/derrota por desgracia social
+  useEffect(() => {
+    if (!playersList || playersList.length === 0 || finished) return;
+
+    const currentPlayer = playersList.find(p => String(p.id) === String(playerId));
+    if (!currentPlayer) return;
+
+    // Obtener todos los jugadores excepto el asesino
+    const playersExceptMurderer = playersList.filter(p => {
+      // Identificar al asesino por su rol o por murdererInfo
+      const isMurderer = 
+        (murdererInfo && String(p.id) === String(murdererInfo.playerId)) ||
+        (myRole === "murderer" && String(p.id) === String(playerId));
+      return !isMurderer;
+    });
+
+    // Verificar si TODOS los jugadores (excepto asesino) están en desgracia
+    const allInDisgrace = playersExceptMurderer.length > 0 && 
+      playersExceptMurderer.every(p => p.is_in_social_disgrace === true);
+
+    if (allInDisgrace && !showEndOverlay) {
+      console.log("🏆 Todos en desgracia social - Fin del juego");
+      
+      // ESPERAR a que terminen todas las animaciones de desgracia social
+      // (secreto revelado + notificación de desgracia = hasta 9 segundos)
+      setTimeout(() => {
+        // Si el jugador actual es el asesino, ganó
+        if (myRole === "murderer") {
+          setShowEndOverlay(true);
+          setEndGameWinner(currentPlayer.name);
+          setEndGameReason("social_disgrace_victory");
+          setVictoryType("social_disgrace");
+        } else {
+          // Si no es el asesino, perdió
+          setShowEndOverlay(true);
+          setEndGameWinner(murdererInfo?.playerName || "El Asesino");
+          setEndGameReason("social_disgrace_defeat");
+        }
+
+        // Notificar al backend para finalizar el juego
+        setTimeout(async () => {
+          try {
+            const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+            await fetch(`${baseUrl}/game/${gameId}/finish-game`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Player-Id": String(playerId),
+              },
+            });
+          } catch (error) {
+            console.error("Error al finalizar juego por desgracia social:", error);
+          }
+        }, 1000);
+      }, 6000); // Esperar 6 segundos para que se vean todas las animaciones
+    }
+  }, [playersList, playerId, myRole, murdererInfo, finished, showEndOverlay, gameId]);
 
   // Conectar WebSocket y escuchar eventos de secretos revelados
   useEffect(() => {
@@ -454,6 +552,112 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setDiscardVersion((v) => v + 1);
     };
 
+    // Escuchar evento de desgracia social
+    const handleSocialDisgrace = (data) => {
+      // Actualizar el jugador en playersList INMEDIATAMENTE
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.player_id) || p.name === data.player_name) {
+            return { ...p, is_in_social_disgrace: true };
+          }
+          return p;
+        });
+      });
+
+      // Verificar si el jugador local cayó en desgracia
+      const currentPlayer = playersList.find(p => String(p.id) === String(playerId));
+      if (currentPlayer && (String(currentPlayer.id) === String(data.player_id) || currentPlayer.name === data.player_name)) {
+        setLocalPlayerInDisgrace(true);
+      }
+
+      // ESPERAR a que termine la animación de secreto revelado antes de agregar a la cola
+      // Duración: secreto normal = 2.5s, así que esperamos 2.6s para dar un pequeño gap
+      setTimeout(() => {
+        // Agregar a la cola de notificaciones
+        setDisgraceQueue(prev => [...prev, {
+          playerName: data.player_name,
+          type: "social_disgrace",
+          message: data.message || `${data.player_name} está en desgracia social`
+        }]);
+      }, 2600);
+    };
+
+    // Escuchar evento de desgracia social permanente (cómplice)
+    const handleForeverSocialDisgrace = (data) => {
+      console.log("Desgracia social permanente:", data);
+      
+      // Actualizar el jugador en playersList INMEDIATAMENTE
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.player_id) || p.name === data.player_name) {
+            return { 
+              ...p, 
+              is_in_social_disgrace: true,
+              forever_disgraced: true 
+            };
+          }
+          return p;
+        });
+      });
+
+      // Verificar si el jugador local cayó en desgracia permanente
+      const currentPlayer = playersList.find(p => String(p.id) === String(playerId));
+      if (currentPlayer && (String(currentPlayer.id) === String(data.player_id) || currentPlayer.name === data.player_name)) {
+        setLocalPlayerInDisgrace(true);
+      }
+
+      // ESPERAR a que termine la animación de secreto de cómplice antes de agregar a la cola
+      // Duración del cómplice: 4s, así que esperamos 4.1s para dar un pequeño gap
+      setTimeout(() => {
+        // Agregar a la cola de notificaciones
+        setDisgraceQueue(prev => [...prev, {
+          playerName: data.player_name,
+          type: "forever_social_disgrace",
+          message: data.message || `${data.player_name} permanecerá en desgracia social (Cómplice)`
+        }]);
+      }, 4100);
+    };
+
+    // Escuchar evento cuando se remueve la desgracia social
+    const handleRemovedSocialDisgrace = (data) => {
+      console.log("✅ Desgracia social removida:", data);
+      
+      // Verificar si el jugador tiene desgracia permanente
+      const targetPlayer = playersList.find(p => 
+        String(p.id) === String(data.player_id) || p.name === data.player_name
+      );
+      
+      // Si tiene forever_disgraced, NO hacer nada (no remover ni notificar)
+      if (targetPlayer?.forever_disgraced) {
+        console.log("⚠️ Jugador tiene desgracia permanente, no se puede remover");
+        return;
+      }
+
+      // Actualizar el jugador en playersList
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.player_id) || p.name === data.player_name) {
+            return { ...p, is_in_social_disgrace: false };
+          }
+          return p;
+        });
+      });
+
+      // Verificar si el jugador local salió de desgracia
+      const currentPlayer = playersList.find(p => String(p.id) === String(playerId));
+      if (currentPlayer && (String(currentPlayer.id) === String(data.player_id) || currentPlayer.name === data.player_name)) {
+        setLocalPlayerInDisgrace(false);
+      }
+
+      // Agregar a la cola de notificaciones (sin delay porque no depende de animación de secreto)
+      setDisgraceQueue(prev => [...prev, {
+        playerName: data.player_name,
+        type: "removed",
+        message: data.message || `${data.player_name} ya no está en desgracia social`,
+        duration: 3000 // Duración personalizada para este tipo
+      }]);
+    };
+
     WSService.on("secret_revealed", handleSecretRevealed);
     WSService.on("murderer_revealed", handleMurdererRevealed);
     WSService.on("game_finished", handleGameFinished);
@@ -463,6 +667,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("set_added_by_ariadne", handleSetUpdated);
     WSService.on("set_stolen", handleSetStolen);
     WSService.on("discard_cards", handleDiscardCards);
+    WSService.on("social_disgrace", handleSocialDisgrace);
+    WSService.on("forever_social_disgrace", handleForeverSocialDisgrace);
+    WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
 
     // Cleanup
     return () => {
@@ -475,8 +682,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("set_added_by_ariadne", handleSetUpdated);
       WSService.off("set_stolen", handleSetStolen);
       WSService.off("discard_cards", handleDiscardCards);
+      WSService.off("social_disgrace", handleSocialDisgrace);
+      WSService.off("forever_social_disgrace", handleForeverSocialDisgrace);
+      WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
     };
-  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
+  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards, playersList]);
 
   const toggle = (uid) =>
     setSelected((prev) =>
@@ -484,9 +694,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     );
 
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
-  const disableDraw = finished;
-  const disableDiscard = finished;
-  const disableEndTurn = !isMyTurn || finished;
+  const disableDraw = finished || localPlayerInDisgrace;
+  const disableDiscard = finished || localPlayerInDisgrace;
+  const disableEndTurn = !isMyTurn || finished || localPlayerInDisgrace;
 
   const handleJugarSet = () => {
     const serverIds = selected
@@ -991,6 +1201,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   disablePass={false}
                   disableDiscard={disableDiscard}
                   disableEndTurn={disableEndTurn}
+                  disableJugarSet={localPlayerInDisgrace}
                   onSecretSelect={handleSelectMySecret}
                   selectedSecretIndex={selectedMySecretIndex}
                   revealedSecretIndexes={myRevealedSecretIndexes}
@@ -1860,6 +2071,85 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           isAccomplice={revealNotification.isAccomplice}
           onComplete={() => setRevealNotification(null)}
         />
+      )}
+
+      {/* Notificación de desgracia social */}
+      {socialDisgraceNotification && (
+        <div
+          style={{
+            position: "fixed",
+            top: "20%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 200,
+            animation: "slideDown 0.5s ease-out",
+          }}
+        >
+          <div
+            style={{
+              background: socialDisgraceNotification.type === "forever_social_disgrace"
+                ? "linear-gradient(135deg, #8b0000, #4a0000)"
+                : socialDisgraceNotification.type === "removed"
+                ? "linear-gradient(135deg, #2e7d32, #1b5e20)"
+                : "linear-gradient(135deg, #ff4444, #cc0000)",
+              color: "white",
+              padding: "24px 32px",
+              borderRadius: "12px",
+              border: `3px solid ${
+                socialDisgraceNotification.type === "forever_social_disgrace"
+                  ? "#ff6666"
+                  : socialDisgraceNotification.type === "removed"
+                  ? "#4caf50"
+                  : "#ff8888"
+              }`,
+              boxShadow: "0 8px 24px rgba(0, 0, 0, 0.6)",
+              textAlign: "center",
+              minWidth: "400px",
+            }}
+          >
+            <div style={{ fontSize: "48px", marginBottom: "12px" }}>
+              {socialDisgraceNotification.type === "forever_social_disgrace"
+                ? "💀"
+                : socialDisgraceNotification.type === "removed"
+                ? "✨"
+                : "🔥"}
+            </div>
+            <h3
+              style={{
+                margin: "0 0 8px 0",
+                fontSize: "1.5rem",
+                fontWeight: 700,
+              }}
+            >
+              {socialDisgraceNotification.type === "forever_social_disgrace"
+                ? "¡Desgracia Social Permanente!"
+                : socialDisgraceNotification.type === "removed"
+                ? "¡Desgracia Social Removida!"
+                : "¡Desgracia Social!"}
+            </h3>
+            <p
+              style={{
+                margin: 0,
+                fontSize: "1.1rem",
+                lineHeight: 1.4,
+              }}
+            >
+              {socialDisgraceNotification.message}
+            </p>
+            {localPlayerInDisgrace && socialDisgraceNotification.type !== "removed" && (
+              <p
+                style={{
+                  margin: "12px 0 0 0",
+                  fontSize: "0.95rem",
+                  fontStyle: "italic",
+                  opacity: 0.9,
+                }}
+              >
+                No podrás realizar acciones hasta ocultar un secreto
+              </p>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

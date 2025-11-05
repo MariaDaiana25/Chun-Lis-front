@@ -60,7 +60,13 @@ export default function EndOverlay({ visible, winner, reason, onBackToLobby }) {
             lineHeight: "1.6",
             padding: "0 20px",
           }}>
-            {reason}
+            {reason === "social_disgrace_victory" 
+              ? "Todos en desgracia social, gana el asesino"
+              : reason === "social_disgrace_defeat"
+              ? "Todos en desgracia social, gana el asesino"
+              : reason === "social_disgrace"
+              ? "Todos en desgracia social, gana el asesino"
+              : reason}
           </div>
         )}
         

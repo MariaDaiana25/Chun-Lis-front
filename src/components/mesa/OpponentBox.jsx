@@ -87,6 +87,7 @@ export default function OpponentBox({
     <div
       className="opp-box"
       style={{
+        position: "relative",
         border: isTurn ? "3px solid gold" : "none",
         borderRadius: 12,
         padding: 6,
@@ -147,6 +148,38 @@ export default function OpponentBox({
           );
         })}
       </div>
+
+      {/* Badge de desgracia social */}
+      {(player?.is_in_social_disgrace || player?.forever_disgraced) && (
+        <div
+          style={{
+            position: "absolute",
+            top: -8,
+            right: -8,
+            background: player?.forever_disgraced 
+              ? "linear-gradient(135deg, #8b0000, #4a0000)" 
+              : "linear-gradient(135deg, #ff4444, #cc0000)",
+            color: "white",
+            borderRadius: "50%",
+            width: 32,
+            height: 32,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: player?.forever_disgraced ? 18 : 16,
+            fontWeight: "bold",
+            border: "2px solid rgba(255, 255, 255, 0.3)",
+            boxShadow: "0 4px 12px rgba(0, 0, 0, 0.5)",
+            zIndex: 10,
+            animation: "pulse-disgrace 2s ease-in-out infinite",
+          }}
+          title={player?.forever_disgraced 
+            ? "Desgracia Social Permanente (Cómplice)" 
+            : "En Desgracia Social"}
+        >
+          {player?.forever_disgraced ? "💀" : "🔥"}
+        </div>
+      )}
 
       <div
         className="name-tag"

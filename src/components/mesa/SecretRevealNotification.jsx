@@ -21,7 +21,7 @@ const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice
     }, 300);
 
     // Duración según el tipo de secreto
-    let duration = 3500; // Normal
+    let duration = 2500; // Normal: 2.5 segundos
     if (isMurderer) duration = 5000; // Asesino: 5 segundos
     if (isAccompliceDetected) duration = 4000; // Cómplice: 4 segundos
     
