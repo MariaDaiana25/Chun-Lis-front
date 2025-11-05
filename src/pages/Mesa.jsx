@@ -231,6 +231,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de secreto revelado
     const handleSecretRevealed = (data) => {
+      // Si el secreto revelado pertenece al jugador actual, actualizar myRevealedSecretIndexes
+      if (String(data.player_id) === String(playerId)) {
+        setMyRevealedSecretIndexes((prev) => {
+          if (data.secret_index !== null && data.secret_index !== undefined) {
+            if (!prev.includes(data.secret_index)) {
+              console.log(`✅ Agregando índice ${data.secret_index} a mis secretos revelados`);
+              return [...prev, data.secret_index];
+            }
+          }
+          return prev;
+        });
+      }
+
       // Actualizar la lista de jugadores para reflejar el cambio
       setPlayersList((prevList) => {
         return prevList.map((p) => {
@@ -318,6 +331,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const handleMurdererRevealed = async (data) => {
       setMurdererRevealed(true);
       setMurdererName(data.player_name);
+
+      // Si el secreto revelado pertenece al jugador actual, actualizar myRevealedSecretIndexes
+      if (String(data.player_id) === String(playerId)) {
+        setMyRevealedSecretIndexes((prev) => {
+          if (data.secret_index !== null && data.secret_index !== undefined) {
+            if (!prev.includes(data.secret_index)) {
+              console.log(`✅ Agregando índice ${data.secret_index} a mis secretos revelados (asesino)`);
+              return [...prev, data.secret_index];
+            }
+          }
+          return prev;
+        });
+      }
 
       // Actualizar el jugador en la lista para mostrar el secreto revelado
       setPlayersList((prevList) => {
@@ -497,10 +523,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     try {
       return (playersList || [])
         .filter((p) => String(p.id) !== String(playerId))
-        .map((p) => ({
-          ...p,
-          secrets: allPlayersSecrets?.[p.id] || p.secrets || []
-        }));
+        .map((p) => {
+          // IMPORTANTE: p.secrets ya viene del backend con la información completa
+          // de revelación (revealed: true/false), NO sobrescribir con allPlayersSecrets
+          return {
+            ...p,
+            // Solo usar allPlayersSecrets si p.secrets no existe o está vacío
+            secrets: (Array.isArray(p.secrets) && p.secrets.length > 0) 
+              ? p.secrets 
+              : (allPlayersSecrets?.[p.id]?.map(s => ({ type: s, value: s, revealed: false })) || [])
+          };
+        });
     } catch {
       return [];
     }
@@ -523,31 +556,68 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Selección de secreto propio (para revelar cuando el rival te lo pida)
   const [selectedMySecretIndex, setSelectedMySecretIndex] = useState(null);
   // Tracking de índices de secretos revelados (para mostrar indicador visual)
-  const [myRevealedSecretIndexes, setMyRevealedSecretIndexes] = useState(() => {
-    // Cargar desde localStorage al inicializar
-    try {
-      const storageKey = `revealed_secrets_${gameId}_${playerId}`;
-      const stored = localStorage.getItem(storageKey);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        console.log("Cargando secretos revelados desde localStorage:", parsed);
-        return Array.isArray(parsed) ? parsed : [];
-      }
-    } catch (e) {
-      console.warn("Error al cargar secretos revelados desde localStorage:", e);
-    }
-    return [];
-  });
+  // IMPORTANTE: Inicializar vacío - se cargará desde el backend
+  const [myRevealedSecretIndexes, setMyRevealedSecretIndexes] = useState([]);
+  const [revealedIndexesLoaded, setRevealedIndexesLoaded] = useState(false);
 
-  // Sincronizar myRevealedSecretIndexes con localStorage
+  // Cargar índices de secretos revelados desde el backend cuando se cargan los secretos
+  // Este es el efecto PRINCIPAL que sincroniza con el servidor
   useEffect(() => {
+    if (!gameId || !playerId || !mySecrets || mySecrets.length === 0) return;
+    
+    const loadRevealedIndexes = async () => {
+      try {
+        const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+        const res = await fetch(
+          `${baseUrl}/game/${encodeURIComponent(gameId)}/secretos?player_id=${playerId}`,
+          {
+            headers: { "X-Player-Id": String(playerId) },
+          }
+        );
+        
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data.revealed_secret_indexes)) {
+            console.log("✅ Cargando índices revelados desde backend:", data.revealed_secret_indexes);
+            setMyRevealedSecretIndexes(data.revealed_secret_indexes);
+            setRevealedIndexesLoaded(true);
+          }
+        }
+      } catch (e) {
+        console.warn("Error al cargar índices revelados desde backend:", e);
+        // Fallback: cargar desde localStorage solo si falla el backend
+        try {
+          const storageKey = `revealed_secrets_${gameId}_${playerId}`;
+          const stored = localStorage.getItem(storageKey);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            console.log("⚠️ Fallback: cargando desde localStorage:", parsed);
+            setMyRevealedSecretIndexes(Array.isArray(parsed) ? parsed : []);
+          }
+        } catch (e2) {
+          console.warn("Error al cargar desde localStorage:", e2);
+        }
+        setRevealedIndexesLoaded(true);
+      }
+    };
+    
+    loadRevealedIndexes();
+    // Solo cargar una vez cuando cambian los secretos
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mySecrets]);
+
+  // Backup en localStorage SOLO después de que se haya cargado desde el backend
+  useEffect(() => {
+    if (!revealedIndexesLoaded) return; // No guardar hasta que hayamos cargado del backend
+    
     try {
       const storageKey = `revealed_secrets_${gameId}_${playerId}`;
       localStorage.setItem(storageKey, JSON.stringify(myRevealedSecretIndexes));
+      console.log("💾 Guardando en localStorage:", myRevealedSecretIndexes);
     } catch (e) {
       console.warn("Error al guardar secretos revelados en localStorage:", e);
     }
-  }, [myRevealedSecretIndexes, gameId, playerId]);
+  }, [myRevealedSecretIndexes, gameId, playerId, revealedIndexesLoaded]);
 
   const handleSelectMySecret = (index) => {
     setSelectedMySecretIndex((prev) => (prev === index ? null : index));
