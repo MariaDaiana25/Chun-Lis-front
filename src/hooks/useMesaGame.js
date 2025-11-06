@@ -878,9 +878,11 @@ function showCardPickerModal(hand = []) {
     const id = setInterval(() => {
       refreshTurnInfo();
       refreshDecksCount();
+      loadAllPlayersSecrets();
+
     }, 5000); // 5 segundos en lugar de 2.5
     return () => clearInterval(id);
-  }, [gameId, playerId, refreshTurnInfo, refreshDecksCount]);
+  }, [gameId, playerId, refreshTurnInfo, refreshDecksCount, loadAllPlayersSecrets]);
   
   // Carga inicial de sets y draft (solo una vez al inicio)
   useEffect(() => {
@@ -965,6 +967,7 @@ function showCardPickerModal(hand = []) {
       onAddCardSet,
       setDraftCards,
       loadAllPlayersSecrets,
+      loadSecrets,
     },
     helpers: { HAND_TARGET, normalizeCards },
   };
