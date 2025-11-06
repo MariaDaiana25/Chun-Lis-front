@@ -146,112 +146,226 @@ export default function SecretsManager({ gameId, playerId, onClose }) {
     return secretBack;
   };
 
-  if (loading) {
-    return (
-      <div style={overlayStyle}>
-        <div style={modalStyle}>
-          <div style={headerStyle}>
-            <h2 style={titleStyle}>Cargando secretos...</h2>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const renderMurdererBody = () => {
+    const isLoading = Object.keys(allPlayersSecrets).length === 0;
 
-  if (error) {
     return (
-      <div style={overlayStyle} onClick={onClose}>
-        <div style={modalStyle} onClick={e => e.stopPropagation()}>
-          <div style={headerStyle}>
-            <h2 style={titleStyle}>Error</h2>
-            <button onClick={onClose} style={closeButtonStyle}>✕</button>
+      <div className="murderer-secret-view">
+        <h3 style={sectionTitleStyle}>Robar Secreto</h3>
+        <p style={{ ...emptyTextStyle, textAlign: 'left', marginBottom: '24px' }}>
+          Como {myRole === 'murderer' ? 'Asesino' : 'Cómplice'}, puedes ver
+          todos los secretos. Solo puedes robar los que han sido revelados.
+        </p>
+
+        {isLoading ? (
+          <div style={{ ...emptyTextStyle, padding: '30px' }}>
+            Cargando secretos de jugadores...
           </div>
-          <div style={errorStyle}>{error}</div>
-          <button onClick={onClose} style={primaryButtonStyle}>
-            Cerrar
-          </button>
-        </div>
+        ) : (
+          Object.entries(allPlayersSecrets).map(([pId, pSecrets]) => (
+            <div key={pId} style={sectionStyle}>
+              <h4
+                style={{
+                  ...sectionTitleStyle,
+                  fontSize: '16px',
+                  borderBottom: '1px solid rgba(255, 255, 255, 0.2)',
+                  paddingBottom: '8px',
+                }}
+              >
+                {/* Aquí podrías mostrar el nombre del jugador si lo tuvieras */}
+                Secretos del Jugador {pId}
+                {Number(pId) === Number(playerId) ? ' (Tus Secretos)' : ''}
+              </h4>
+
+              {pSecrets.length === 0 ? (
+                <p style={emptyTextStyle}>(Sin secretos)</p>
+              ) : (
+                <div style={cardsGridStyle}>
+                  {pSecrets.map((secret) => (
+                    <div
+                      key={secret.id}
+                      style={{
+                        ...cardWrapperStyle,
+                        alignItems: 'stretch',
+                        gap: '12px',
+                      }}
+                    >
+                      <img
+                        src={getSecretImage(secret.name)} // Usar la función existente
+                        alt={secret.name}
+                        style={{
+                          ...cardImageStyle,
+                          opacity: secret.is_revealed ? 1 : 0.4,
+                        }}
+                      />
+                      <p
+                        style={{
+                          ...cardLabelRevealedStyle,
+                          flex: 1,
+                          color: secret.is_revealed ? '#f0eade' : '#888',
+                        }}
+                      >
+                        {secret.name}
+                        <br />
+                        <span
+                          style={{
+                            fontWeight: 'normal',
+                            color: secret.is_revealed ? '#7CFC00' : '#aaa',
+                            fontSize: '12px',
+                          }}
+                        >
+                          {secret.is_revealed ? '(REVELADO)' : '(Oculto)'}
+                        </span>
+                      </p>
+
+                      {/* ================================================
+                        AQUÍ ESTÁ LA LÓGICA QUE PEDISTE
+                        ================================================
+                      */}
+                      <button
+                        style={{
+                          ...hideButtonStyle, // Reusar el estilo del botón
+                          opacity:
+                            !secret.is_revealed ||
+                            Number(pId) === Number(playerId)
+                              ? 0.4
+                              : 1,
+                          cursor:
+                            !secret.is_revealed ||
+                            Number(pId) === Number(playerId)
+                              ? 'not-allowed'
+                              : 'pointer',
+                          background:
+                            !secret.is_revealed ||
+                            Number(pId) === Number(playerId)
+                              ? '#555'
+                              : 'linear-gradient(135deg, #004d00, #002a00)', // Un color verde para robar
+                        }}
+                        // Deshabilitamos el botón si:
+                        // 1. El secreto NO está revelado
+                        // 2. El secreto es nuestro
+                        disabled={
+                          !secret.is_revealed || Number(pId) === Number(playerId)
+                        }
+                        title={
+                          Number(pId) === Number(playerId)
+                            ? 'No puedes robar tus propios secretos'
+                            : !secret.is_revealed
+                            ? 'Solo puedes robar secretos revelados'
+                            : `Robar ${secret.name}`
+                        }
+                        onClick={() => {
+                          // 'onStealSecret' es la función de Mesa.jsx
+                          onStealSecret(pId, secret.id);
+                        }}
+                      >
+                        Robar
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))
+        )}
       </div>
     );
-  }
+  };
+
+  const renderMySecretsBody = () => {
+    if (loading) {
+      return (
+        <div style={{ ...emptyTextStyle, padding: '30px' }}>
+          Cargando secretos...
+        </div>
+      );
+    }
+
+    if (error) {
+      return <div style={errorStyle}>{error}</div>;
+    }
+
+    // Este es tu JSX original
+    return (
+      <>
+        {/* Secretos Ocultos */}
+        <div style={sectionStyle}>
+          <h3 style={sectionTitleStyle}>
+            Secretos Ocultos ({secrets.hidden.length})
+          </h3>
+          <div style={cardsGridStyle}>
+            {secrets.hidden.length === 0 ? (
+              <p style={emptyTextStyle}>No tienes secretos ocultos</p>
+            ) : (
+              secrets.hidden.map((secret, idx) => (
+                <div key={idx} style={cardWrapperStyle}>
+                  <img
+                    src={getSecretImage(secret)}
+                    alt="Secreto oculto"
+                    style={cardImageStyle}
+                  />
+                  <p style={cardLabelStyle}>Oculto</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        {/* Secretos Revelados */}
+        <div style={sectionStyle}>
+          <h3 style={sectionTitleStyle}>
+            Secretos Revelados ({secrets.revealed.length})
+          </h3>
+          <div style={cardsGridStyle}>
+            {secrets.revealed.length === 0 ? (
+              <p style={emptyTextStyle}>No has revelado ningún secreto</p>
+            ) : (
+              secrets.revealed.map((secret, idx) => (
+                <div key={idx} style={cardWrapperStyle}>
+                  <img
+                    src={getSecretImage(secret)}
+                    alt={secret}
+                    style={cardImageStyle}
+                  />
+                  <p style={cardLabelRevealedStyle}>{secret}</p>
+
+                  {canHideSecret(secret) ? (
+                    <button
+                      onClick={() => setShowConfirm(secret)}
+                      disabled={hideLoading === secret}
+                      style={hideButtonStyle}
+                    >
+                      {hideLoading === secret ? 'Ocultando...' : ' Ocultar'}
+                    </button>
+                  ) : (
+                    <p style={cannotHideTextStyle}>No se puede ocultar</p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </>
+    );
+  };
 
   return (
     <>
       <div style={overlayStyle} onClick={onClose}>
-        <div style={modalStyle} onClick={e => e.stopPropagation()}>
+        <div style={modalStyle} onClick={(e) => e.stopPropagation()}>
           <div style={headerStyle}>
-            <h2 style={titleStyle}>Tus Secretos</h2>
-            <button onClick={onClose} style={closeButtonStyle}>✕</button>
+            <h2 style={titleStyle}>
+              {/* Título condicional */}
+              {isMurdererMode ? 'Panel del Asesino' : 'Tus Secretos'}
+            </h2>
+            <button onClick={onClose} style={closeButtonStyle}>
+              ✕
+            </button>
           </div>
 
           <div style={contentStyle}>
-            {/* Secretos Ocultos */}
-            <div style={sectionStyle}>
-              <h3 style={sectionTitleStyle}>
-                Secretos Ocultos ({secrets.hidden.length})
-              </h3>
-              <div style={cardsGridStyle}>
-                {secrets.hidden.length === 0 ? (
-                  <p style={emptyTextStyle}>No tienes secretos ocultos</p>
-                ) : (
-                  secrets.hidden.map((secret, idx) => (
-                    <div key={idx} style={cardWrapperStyle}>
-                      <img
-                        src={getSecretImage(secret)}
-                        alt="Secreto oculto"
-                        style={cardImageStyle}
-                        onError={(e) => {
-                          console.error('Error cargando imagen:', secret);
-                          e.target.style.display = 'none';
-                        }}
-                      />
-                      <p style={cardLabelStyle}>Oculto</p>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Secretos Revelados */}
-            <div style={sectionStyle}>
-              <h3 style={sectionTitleStyle}>
-                 Secretos Revelados ({secrets.revealed.length})
-              </h3>
-              <div style={cardsGridStyle}>
-                {secrets.revealed.length === 0 ? (
-                  <p style={emptyTextStyle}>No has revelado ningún secreto</p>
-                ) : (
-                  secrets.revealed.map((secret, idx) => (
-                    <div key={idx} style={cardWrapperStyle}>
-                      <img
-                        src={getSecretImage(secret)}
-                        alt={secret}
-                        style={cardImageStyle}
-                        onError={(e) => {
-                          console.error('Error cargando imagen:', secret);
-                          e.target.style.display = 'none';
-                        }}
-                      />
-                      <p style={cardLabelRevealedStyle}>{secret}</p>
-                      
-                      {canHideSecret(secret) ? (
-                        <button
-                          onClick={() => setShowConfirm(secret)}
-                          disabled={hideLoading === secret}
-                          style={hideButtonStyle}
-                        >
-                          {hideLoading === secret ? 'Ocultando...' : ' Ocultar'}
-                        </button>
-                      ) : (
-                        <p style={cannotHideTextStyle}>
-                          No se puede ocultar
-                        </p>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+            {/* Lógica condicional principal */}
+            {isMurdererMode ? renderMurdererBody() : renderMySecretsBody()}
           </div>
 
           <div style={footerStyle}>
@@ -262,10 +376,10 @@ export default function SecretsManager({ gameId, playerId, onClose }) {
         </div>
       </div>
 
-      {/* Modal de confirmación */}
-      {showConfirm && (
+      {/* El modal de confirmación solo se muestra en "Mis Secretos" */}
+      {!isMurdererMode && showConfirm && (
         <div style={confirmOverlayStyle} onClick={() => setShowConfirm(null)}>
-          <div style={confirmModalStyle} onClick={e => e.stopPropagation()}>
+          <div style={confirmModalStyle} onClick={(e) => e.stopPropagation()}>
             <h3 style={{ margin: '0 0 16px 0', color: '#f0eade' }}>
               ¿Confirmar acción?
             </h3>
