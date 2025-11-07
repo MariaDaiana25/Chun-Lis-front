@@ -16,6 +16,7 @@ export default function PlayerHand({
   onPassAction = () => {},
   onEndTurn = () => {},
   onJugarSet = () => {},
+  onJugarEvent = () => {},
 
   needToFull = 0,
   disableDraw = false,
@@ -23,6 +24,7 @@ export default function PlayerHand({
   disableDiscard = false,
   disableEndTurn = false,
   disableJugarSet = false, // corregido el typo
+  disableJugarEvent = false,
   loading = false,
   errorText = "",
   isMyTurn = true,
@@ -159,6 +161,14 @@ export default function PlayerHand({
           title="Jugar un set de cartas de detective"
         >
           Jugar Set
+        </button>
+
+        <button 
+          onClick={onJugarEvent}
+          disabled={disableJugarEvent}
+          title="Jugar carta de evento"
+        >
+          jugar carta
         </button>
       </div>
     </div>

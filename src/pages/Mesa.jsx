@@ -83,6 +83,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setDraftCards,
     loadAllPlayersSecrets,
     loadSecrets,
+    onJugarEvent, // <--- ¡Asegúrate de que esta línea exista!
+    cancelEvent,
   } = actions;
   const { HAND_TARGET, normalizeCards } = helpers;
 
@@ -485,15 +487,22 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
   }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
 
-  const toggle = (uid) =>
+  /* const toggle = (uid) =>
     setSelected((prev) =>
       prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
-    );
+    ); */
 
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
   const disableDraw = finished;
   const disableDiscard = finished;
   const disableEndTurn = !isMyTurn || finished;
+
+  const esJugableSet = (cards) => {
+  if (!cards || cards.length === 0) return false;
+  // Un set solo puede tener cartas de detective o lugar
+  return cards.every(card => card.type === 'DETECTIVE' || card.type === 'PLACE');
+};
+
 
   const handleJugarSet = () => {
     const serverIds = selected
@@ -878,7 +887,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     if (result !== false) setDiscardVersion((v) => v + 1);
   };
 
-  
+  const esJugableEvento = (cards) => {
+  if (!cards || cards.length !== 1) return false;
+  const type = cards[0].type;
+  console.log("el tipo de la carta es ", type);
+  // Asumo que 'SUSPICION' también se juega como un evento
+  return type === "Dead card folly" || type === "SUSPICION"; 
+};
+
+  const handleJugarEvent = async () => {
+    
+  }
 
   return (
     <div className="mesa-page fullscreen">
@@ -1014,7 +1033,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 <PlayerHand
                   hand={myHand}
                   selectedIds={selected}
-                  onToggle={toggle}
+                  onToggle={actions.toggleSelected}
                   secrets={mySecrets}
                   showOwnSecrets={true}
                   onDescartar={handleDescartar}
@@ -1033,6 +1052,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   onSecretSelect={handleSelectMySecret}
                   selectedSecretIndex={selectedMySecretIndex}
                   revealedSecretIndexes={myRevealedSecretIndexes}
+
+                  onJugarEvent={() => onJugarEvent(null)}
+                  disableJugarEvent={state.disableJugarEvent}
                 />
               </div>
             </section>
@@ -1370,6 +1392,24 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {state.eventToPlay && state.eventToPlay.t === "Dead card folly" && (
+            <div className="modal-overlay">
+              <div className="modal-content">
+                <h3>Jugar "Dead Card Folly"</h3>
+                <p>Elige la dirección para pasar las cartas:</p>
+                <button onClick={() => onJugarEvent({ direction: 'left' })}>
+                  Pasar a la Izquierda
+                </button>
+                <button onClick={() => onJugarEvent({ direction: 'right' })}>
+                  Pasar a la Derecha
+                </button>
+                <button onClick={cancelEvent}> {/* Usa la acción del hook */}
+                  Cancelar
+                </button>
+              </div>
             </div>
           )}
 

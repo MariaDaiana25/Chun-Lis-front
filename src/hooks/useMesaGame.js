@@ -43,6 +43,9 @@ export function useMesaGame({ gameId, playerId }) {
 
   const draftPollingBusyRef = useRef(false);
 
+  //Estado para Jugar Evento
+  const [eventToPlay, setEventToPlay] = useState(null);
+
   const toggleDraftSelect = useCallback((key) => {
     // normalize to numeric index when possible
     try {
@@ -59,10 +62,37 @@ export function useMesaGame({ gameId, playerId }) {
     });
   }, []);
 
+  const toggleSelected = useCallback((cardId) => {
+    setSelected((prevSelected) => {
+      // Asegurarnos de que prevSelected sea un array (por si acaso)
+      const currentSelected = Array.isArray(prevSelected) ? prevSelected : [];
+      
+      const existsIndex = currentSelected.indexOf(cardId);
+      
+      if (existsIndex >= 0) {
+        // Ya está seleccionado, quitarlo
+        return currentSelected.filter((id) => id !== cardId);
+      } else {
+        // No está seleccionado, agregarlo
+        return [...currentSelected, cardId];
+      }
+    });
+  }, []);
+
+
   const isMyTurn =
     currentPlayerId != null &&
     playerId != null &&
     String(currentPlayerId) === String(playerId);
+
+  const selectedCard = (Array.isArray(selected) && selected.length === 1)
+    ? myHand.find(c => c.id === selected[0])
+    : null;
+
+  const computedDisableJugarEvent = 
+    !isMyTurn ||          // No es mi turno
+    selected.length !== 1 || // No hay EXACTAMENTE 1 carta seleccionada
+    !selectedCard;
 
   // --- Utilidades HTTP ---
   async function api(path, { method = "GET", body, playerId } = {}) {
@@ -832,6 +862,61 @@ function showCardPickerModal(hand = []) {
   }
 }
 
+  // JUGAR CARTA DE EVENTO
+  async function onJugarEvent(extraDataParam = null) {
+  // 'extraDataParam' viene del modal (ej. { direction: 'left' }).
+  // Si es 'null', es el primer clic (Fase 1).
+  
+  // 1. Determinar qué carta estamos jugando
+  const card = extraDataParam
+    ? eventToPlay // Usamos la carta guardada en el estado (Fase 2)
+    : myHand.find(c => c.id === selected[0]); // Usamos la carta seleccionada (Fase 1)
+
+  // 2. Validaciones
+  if (!card) {
+    if (!extraDataParam) setError("Debes seleccionar una carta.");
+    else setError("Error de evento: no se encontró la carta guardada.");
+    return;
+  }
+  
+  // Validación de Fase 1: asegúrate de que solo haya una carta seleccionada
+  if (extraDataParam === null && selected.length !== 1) {
+    setError("Debes seleccionar exactamente UNA carta.");
+    return;
+  }
+  // para la seleccion de cartas de evento (se pueden agregar mas ifs dependiendo del nombre de la carta)
+  if (extraDataParam === null && card.t === "Dead card folly") {
+    setEventToPlay(card);
+    return;
+  }
+  
+  setLoading(true);
+  setError("");
+  setEventToPlay(null);
+
+  try {
+    const data = extraDataParam || {};
+
+    const response = await gameService.playEventCard({
+      gameId: gameId,
+      playerId: playerId,
+      cardName: card.t,
+      extraData: data
+    });
+
+    console.log("Evento jugado exitosamente:", response);
+    const phase = response?.effect_applied?.phase;
+    if (phase !== 'selection' && phase !== 'selecting_cards') {
+      setSelected([]); // Limpia la selección
+    }
+
+  } catch (error) {
+    console.error("Error al jugar carta de evento:", error);
+    setError(error.message || "Error al jugar la carta.");
+  } finally {
+    setLoading(false);
+  }
+}
 
   // ===============================
   // 🔁 Inicialización
@@ -930,7 +1015,7 @@ function showCardPickerModal(hand = []) {
     state: {
       myHand,
       selected,
-      setSelected,
+      //setSelected,
       remainingDeck,
       finished,
       winner,
@@ -949,11 +1034,13 @@ function showCardPickerModal(hand = []) {
       playedSetsGrouped,
       playedSetsLoading,
       playedSetsError,
+      disableJugarEvent: computedDisableJugarEvent,
       // Información de asesino y cómplice
       myRole,
       murdererInfo,
       accompliceInfo,
       allPlayersSecrets,
+      eventToPlay,
     },
     actions: {
       onReponer,
@@ -968,6 +1055,9 @@ function showCardPickerModal(hand = []) {
       setDraftCards,
       loadAllPlayersSecrets,
       loadSecrets,
+      onJugarEvent,
+      cancelEvent: () => setEventToPlay(null),
+      toggleSelected,
     },
     helpers: { HAND_TARGET, normalizeCards },
   };

@@ -233,6 +233,26 @@ async quitGame ({gameId, playerId}) {
       });
     }
   },
+
+  async playEventCard({ gameId, playerId, cardName, extraData = {} }) {
+    console.log(`Jugando carta de evento: ${cardName}`);
+    // Endpoint: POST /game/{game_id}/events/play-event
+    const path = `/game/${gameId}/events/play-event`;
+
+    const bodyData = {
+      game_id: String(gameId),
+      player_id: Number(playerId),
+      event_card_name: cardName,
+      extra_data: extraData
+    };
+
+    console.log("Enviando body para evento:", bodyData);
+    
+    return makeRequest(path, {
+      method: 'POST',
+      body: bodyData
+    });
+  },
 };
 
 /* ================= HANDS ================= */
