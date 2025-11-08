@@ -54,17 +54,10 @@ export default function TableCenter({
 
       {/* Carta de DESCARTE (clickeable, muestra última carta) */}
       <div>
-        <div style={{ cursor: "pointer" }} onClick={() => setShowDiscard(true)}>
+        <div style={{ cursor: "default" }}>
           <Card label={lastDiscardedId || "DESCARTE"} w={DECK_W} h={DECK_H} />
         </div>
-        {showDiscard && (
-          <DiscardModal
-            gameId={gameId}
-            playerId={playerId}
-            n={discardAmount}
-            onClose={() => setShowDiscard(false)}
-          />
-        )}
+        {/* Modal de descarte desactivado */}
       </div>
     </div>
   );

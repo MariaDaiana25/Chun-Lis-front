@@ -23,7 +23,7 @@ export default function PlayerHand({
   return (
     <div className="hud-bottom hud-tight">
       <div style={{ minHeight: 18, color: "#f0eade" }}>
-        {loading ? "Cargando..." : (errorText || "")}
+        {loading ? "Cargando..." : errorText || ""}
       </div>
 
       <div className="hand my-hand" style={{ transform: "scale(0.86)" }}>
@@ -33,7 +33,7 @@ export default function PlayerHand({
             label={c.t}
             w={84}
             h={120}
-            active={selectedIds.includes(c.id)}
+            // No pasar 'active' para que no tenga borde dorado en la mano
             onClick={() => onToggle(c.id)}
           />
         ))}
