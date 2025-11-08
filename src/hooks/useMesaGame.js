@@ -588,8 +588,11 @@ function showCardPickerModal(hand = []) {
       modal.appendChild(title);
       modal.appendChild(empty);
     } else {
+      modal.appendChild(title);
+
       onlyServerCards.forEach((c, i) => {
         const btn = document.createElement("button");
+        
         btn.type = "button";
         btn.style.cssText = `
           display:flex; align-items:center; justify-content:center;
@@ -597,17 +600,18 @@ function showCardPickerModal(hand = []) {
           border: 1px solid #6b1111; background:#3b0e0e; color:#fff;
           font-weight:600; transition: transform .07s ease;
         `;
+        
         btn.onmouseover = () => (btn.style.transform = "scale(1.02)");
         btn.onmouseout  = () => (btn.style.transform = "scale(1.00)");
         btn.onclick = () => {
           document.body.removeChild(overlay);
           resolve(String(c.serverId)); // devolvemos el serverId
         };
+        
         btn.textContent = String(c.t ?? c.label ?? c.serverId ?? `Carta ${i+1}`);
         grid.appendChild(btn);
       });
 
-      modal.appendChild(title);
       modal.appendChild(grid);
     }
 
@@ -768,7 +772,7 @@ function showCardPickerModal(hand = []) {
   // ===============================
   // ➕ Agregar carta a set
   // ===============================
-  async function onAddCardSet({ setId }) {
+  async function onAddCardSet({ setId, effect_target_player_id, effect_secret_index }) {
   try {
     if (!setId) throw new Error("No se pudo identificar el set destino.");
 
@@ -786,13 +790,21 @@ function showCardPickerModal(hand = []) {
       targetIndex = idx;
     }
 
-    // 3) Llamar backend (asegurando strings)
-    const res = await gameService.AddCartToSet({
+    // 3) Llamar backend (asegurando strings y parámetros de efecto)
+    const requestBody = {
       game_id: gameId,
       player_id: playerId,
       card_ids: [String(chosenCardId)],
       target_set_index: targetIndex,
-    });
+    };
+    
+    // Agregar parámetros de efecto si están presentes
+    if (effect_target_player_id !== undefined && effect_secret_index !== undefined) {
+      requestBody.effect_target_player_id = Number(effect_target_player_id);
+      requestBody.effect_secret_index = Number(effect_secret_index);
+    }
+    
+    const res = await gameService.AddCartToSet(requestBody);
 
     // 4) Refrescar mano y estados (igual que antes)
     await loadCards();
@@ -831,6 +843,80 @@ function showCardPickerModal(hand = []) {
     setError(err.message || "No se pudo agregar la carta al set.");
   }
 }
+
+  // ➕ Agregar carta específica a set (sin modal)
+  // ===============================
+  async function addSpecificCardToSet({ setId, cardServerId, effect_target_player_id, effect_secret_index }) {
+    try {
+      if (!setId) throw new Error("No se pudo identificar el set destino.");
+      if (!cardServerId) throw new Error("No se especificó la carta a agregar.");
+
+      // 1) Calcular índice de set (global)
+      let targetIndex = Number(String(setId).split("_")[1]);
+      if (!Number.isFinite(targetIndex)) {
+        const idx = (playedSets ?? []).findIndex(
+          (s, i) => String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+        );
+        if (idx < 0) throw new Error("No se encontró el índice del set destino.");
+        targetIndex = idx;
+      }
+
+      // 2) Preparar request body
+      
+      const requestBody = {
+        game_id: gameId,
+        player_id: Number(playerId), // Forzar a número
+        card_ids: [String(cardServerId)],
+        target_set_index: targetIndex,
+      };
+      
+      // Agregar parámetros de efecto si están presentes
+      if (effect_target_player_id !== undefined && effect_secret_index !== undefined) {
+        requestBody.effect_target_player_id = effect_target_player_id;
+        requestBody.effect_secret_index = effect_secret_index;
+      }
+      
+      // 3) Llamar backend
+      const res = await gameService.AddCartToSet(requestBody);
+
+
+      // 4) Refrescar estados
+      await loadCards();
+
+      setMesaSets((prev) =>
+        prev.map((s, i) =>
+          String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+            ? { ...s, cards: [...(s.cards || []), { t: cardServerId }] }
+            : s
+        )
+      );
+
+      setPlayedSets((prev) =>
+        prev.map((s, i) =>
+          String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+            ? { ...s, cards: [...(s.cards || []), { t: cardServerId }] }
+            : s
+        )
+      );
+
+      setPlayedSetsGrouped((prev) =>
+        groupByPlayer(
+          prev.flatMap(([, sets]) =>
+            sets.map((s, i) =>
+              String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+                ? { ...s, cards: [...(s.cards || []), { t: cardServerId }] }
+                : s
+            )
+          )
+        )
+      );
+
+      return res;
+    } catch (err) {
+      console.error("Error al agregar carta específica al set:", err);
+      throw err; // Re-throw para que Mesa.jsx pueda manejarlo
+    }
+  }
 
 
   // ===============================
@@ -965,6 +1051,7 @@ function showCardPickerModal(hand = []) {
       toggleDraftSelect,
       refreshPlayedSets,
       onAddCardSet,
+      addSpecificCardToSet, // Nueva función para agregar carta específica
       setDraftCards,
       loadAllPlayersSecrets,
       loadSecrets,

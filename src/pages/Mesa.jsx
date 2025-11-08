@@ -81,6 +81,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onJugarSet,
     onEndTurn,
     onAddCardSet,
+    addSpecificCardToSet, // Nueva función
     refreshPlayedSets,
     setDraftCards,
     loadAllPlayersSecrets,
@@ -518,6 +519,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   
   // Estado para guardar el secreto a revelar después de jugar el set
   const [secretToRevealAfterSet, setSecretToRevealAfterSet] = useState(null);
+  
+  // Estado para trackear carta detective pendiente de agregar a un set
+  const [pendingDetectiveCard, setPendingDetectiveCard] = useState(null); 
+  // { setId, cardId, cardLabel }
 
   // Detectar si las cartas seleccionadas son Poirot o Miss Marple
   const selectedCardsTypes = useMemo(() => {
@@ -565,12 +570,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   }, [selectedCardsTypes]);
 
   // Limpiar el secreto guardado si cambian las cartas y ya no es un set de Poirot/Miss Marple
+  // PERO NO limpiar si hay una carta detective pendiente de agregar a un set
   useEffect(() => {
-    if (!isPoirotOrMissMarpleSet && secretToRevealAfterSet) {
+    if (!isPoirotOrMissMarpleSet && secretToRevealAfterSet && !pendingDetectiveCard) {
       console.log("🧹 Limpiando secreto guardado (ya no es un set de Poirot/Miss Marple)");
       setSecretToRevealAfterSet(null);
     }
-  }, [isPoirotOrMissMarpleSet, secretToRevealAfterSet]);
+  }, [isPoirotOrMissMarpleSet, secretToRevealAfterSet, pendingDetectiveCard]);
   const disableDraw = finished;
   const disableDiscard = finished;
   const disableEndTurn = !isMyTurn || finished;
@@ -643,39 +649,59 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const handleConfirmAddCard = async (targetSet, card) => {
     try {
-      console.log("Agregando carta", card, "al set", targetSet.id);
+      const setId = targetSet.setId || targetSet.id;
       
       // Verificar si la carta es Poirot o Miss Marple
       const isDetectiveCard = card.t === "Hercule Poirot" || card.t === "Miss Marple";
       
-      if (isDetectiveCard && !secretToRevealAfterSet) {
-        // Si es un detective y no hay secreto seleccionado, mostrar mensaje
-        alert("⚠️ Debes seleccionar un secreto de un rival antes de agregar esta carta");
+      if (isDetectiveCard) {
+        // Si es detective, guardar pendiente y pedir selección de secreto
+        // El serverId es el identificador único de la carta del servidor
+        const actualServerId = card.serverId || card.id || card.t;
+        setPendingDetectiveCard({
+          setId: setId,
+          cardId: card.t,
+          cardServerId: actualServerId
+        });
+        setSetToAddCard(null); // Cerrar modal de selección de carta
+        // No mostrar alert, solo console log
+      } else {
+        // Carta normal, agregar directamente sin efecto usando la nueva función
+        await addSpecificCardToSet({
+          setId: setId,
+          cardServerId: card.serverId
+        });
+        setSetToAddCard(null);
+      }
+    } catch (err) {
+      console.error("Error al agregar carta:", err);
+    }
+  };
+  
+  // Función para confirmar agregar carta detective después de seleccionar secreto
+  const handleConfirmAddDetectiveCard = async () => {
+    try {
+      if (!pendingDetectiveCard || !secretToRevealAfterSet) {
+        console.warn("⚠️ Falta información para completar la acción");
         return;
       }
       
-      // Preparar parámetros del efecto si es detective
-      const effectParams = isDetectiveCard && secretToRevealAfterSet ? {
+      await addSpecificCardToSet({
+        setId: pendingDetectiveCard.setId,
+        cardServerId: pendingDetectiveCard.cardServerId,
         effect_target_player_id: Number(secretToRevealAfterSet.opponentId),
         effect_secret_index: Number(secretToRevealAfterSet.index)
-      } : {};
-      
-      await onAddCardSet({
-        setId: targetSet.id,
-        cardId: card.t,
-        ...effectParams
       });
       
-      // Limpiar estados si se usó efecto
-      if (isDetectiveCard && secretToRevealAfterSet) {
-        setSecretToRevealAfterSet(null);
-        setSelectedOpponentSecret(null);
-        await loadCards();
-      }
+      // Limpiar todos los estados
+      setPendingDetectiveCard(null);
+      setSecretToRevealAfterSet(null);
+      setSelectedOpponentSecret(null);
+      await loadCards();
       
-      setSetToAddCard(null);
     } catch (err) {
-      console.error("Error al agregar carta:", err);
+      console.error("Error al agregar carta detective:", err);
+      // Mostrar error en consola en lugar de alert
     }
   };
 
@@ -733,10 +759,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         return null;
       }
       
+      // Si hay una carta detective pendiente, guardar el secreto para enviar con la carta
+      if (pendingDetectiveCard) {
+        setSecretToRevealAfterSet({ opponentId, index });
+        return { opponentId, index };
+      }
+      
       // Si es un set de Poirot o Miss Marple, guardar el secreto para revelarlo después del set
       if (isPoirotOrMissMarpleSet && selected.length > 0) {
         setSecretToRevealAfterSet({ opponentId, index });
-        console.log("🎯 Secreto guardado para revelar después de jugar el set");
       }
       
       return { opponentId, index };
@@ -1353,6 +1384,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               🔍 Selecciona un secreto de un rival antes de agregar Poirot/Miss Marple
             </div>
           )}
+          
+          {/* Mensaje cuando hay carta detective pendiente de agregar */}
+          {pendingDetectiveCard && !secretToRevealAfterSet && (
+            <div
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                background: "rgba(233, 30, 99, 0.95)",
+                color: "white",
+                padding: "20px 30px",
+                borderRadius: "12px",
+                fontSize: "18px",
+                fontWeight: "bold",
+                textAlign: "center",
+                boxShadow: "0 8px 24px rgba(233, 30, 99, 0.6)",
+                zIndex: 1501,
+                border: "3px solid rgba(255, 255, 255, 0.3)",
+                animation: "pulse 2s infinite",
+              }}
+            >
+              🔍 Ahora selecciona el secreto que quieres revelar con {pendingDetectiveCard.cardId}
+            </div>
+          )}
 
           {/* Contenedor de botones flotantes */}
           {(selectedMySecretIndex !== null ||
@@ -1405,7 +1461,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               {/* Solo mostrar si NO es un set de Poirot/Miss Marple con cartas seleccionadas */}
               {selectedOpponentSecretData &&
                 !selectedOpponentSecretData.isRevealed && 
-                !isPoirotOrMissMarpleSet && (
+                !isPoirotOrMissMarpleSet && 
+                !pendingDetectiveCard && ( // No mostrar si hay carta detective pendiente
                   <button
                     onClick={handleRevealOpponentSecret}
                     style={{
@@ -1436,6 +1493,39 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                     {selectedOpponentSecretData.opponentName ?? "Rival"}
                   </button>
                 )}
+              
+              {/* Botón: Agregar Carta Detective y Revelar Secreto */}
+              {pendingDetectiveCard && secretToRevealAfterSet && (
+                <button
+                  onClick={handleConfirmAddDetectiveCard}
+                  style={{
+                    padding: "12px 20px",
+                    background: "linear-gradient(135deg, #e91e63, #c2185b)",
+                    color: "white",
+                    border: "2px solid rgba(233, 30, 99, 0.5)",
+                    borderRadius: "10px",
+                    cursor: "pointer",
+                    fontSize: "15px",
+                    fontWeight: 700,
+                    boxShadow: "0 4px 12px rgba(233, 30, 99, 0.6)",
+                    transition: "all 0.2s",
+                    whiteSpace: "nowrap",
+                    animation: "pulse-pink 2s ease-in-out infinite",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px) scale(1.05)";
+                    e.currentTarget.style.boxShadow =
+                      "0 6px 16px rgba(233, 30, 99, 0.8)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = "translateY(0) scale(1)";
+                    e.currentTarget.style.boxShadow =
+                      "0 4px 12px rgba(233, 30, 99, 0.6)";
+                  }}
+                >
+                  🔍 Agregar {pendingDetectiveCard.cardId} y Revelar Secreto
+                </button>
+              )}
 
               {/* Botón: Robar Secreto de Rival (SI SÍ está revelado) */}
               {selectedOpponentSecretData &&
@@ -1581,7 +1671,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   currentPlayerId={Number(playerId)}
                   onStealSet={actions.onStealSet}
                   playerHand={state.myHand}
-                  onAddCard={actions.onAddCardSet}
+                  onAddCard={(setInfo) => setSetToAddCard(setInfo)}
                 />
               </div>
 
@@ -1608,30 +1698,34 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       maxHeight: "80vh",
                       overflowY: "auto",
                       color: "white",
+                      position: "relative",
                     }}
                   >
                     <h3>Seleccioná una carta para agregar al set</h3>
+                    
                     <div
                       style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}
                     >
-                      {myHand.map((card) => (
-                        <button
-                          key={card.id}
-                          onClick={() =>
-                            handleConfirmAddCard(setToAddCard, card)
-                          }
-                          style={{
-                            background: "#333",
-                            color: "#fff",
-                            padding: "10px 14px",
-                            border: "1px solid #555",
-                            borderRadius: "6px",
-                            cursor: "pointer",
-                          }}
-                        >
-                          {card.t}
-                        </button>
-                      ))}
+                      {myHand.map((card) => {
+                        return (
+                          <button
+                            key={card.id}
+                            onClick={() => {
+                              handleConfirmAddCard(setToAddCard, card);
+                            }}
+                            style={{
+                              background: "#333",
+                              color: "#fff",
+                              padding: "10px 14px",
+                              border: "1px solid #555",
+                              borderRadius: "6px",
+                              cursor: "pointer",
+                            }}
+                          >
+                            {card.t}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <button
