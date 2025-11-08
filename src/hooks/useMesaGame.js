@@ -899,13 +899,13 @@ export function useMesaGame({ gameId, playerId }) {
       return;
     }
 
-    // Early train to paddington: efecto especial
-    if (card.t === "Early train to Paddington") {
+    // Early train to paddington y Delay the murderer's escape: refrescar todo el estado
+    if (card.t === "Early train to Paddington" || card.t === "Delay the murderer's escape!") {
       setLoading(true);
       setError("");
       setEventToPlay(null);
       try {
-        const response = await gameService.playEventCard({
+        await gameService.playEventCard({
           gameId: gameId,
           playerId: playerId,
           cardName: card.t,
