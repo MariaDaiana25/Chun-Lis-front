@@ -153,6 +153,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Estado para guardar solicitudes de revelación pendientes (REQUEST_REVEAL_SECRET detectives)
   const [revealRequestFrom, setRevealRequestFrom] = useState(null); // {requesterId, requesterName, selectedCards}
 
+  // Estados para mensajes flotantes de REQUEST_REVEAL
+  const [waitingRevealMessage, setWaitingRevealMessage] = useState(null); // Mensaje para quien envió la solicitud
+  const [requestedRevealMessage, setRequestedRevealMessage] = useState(null); // Mensaje para quien recibe la solicitud
+
   // Hook para manejar efectos de detectives
   const {
     pendingEffect,
@@ -226,7 +230,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           return;
         }
         const data = await res.json();
-        if (!cancelled) setPlayersList(Array.isArray(data) ? data : []);
+        if (!cancelled) {
+          setPlayersList(Array.isArray(data) ? data : []);
+        }
       } catch (e) {
         console.warn("No se pudieron cargar players:", e);
         if (!cancelled) setPlayersList([]);
@@ -292,6 +298,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de secreto revelado
     const handleSecretRevealed = (data) => {
+      // Limpiar mensaje de espera si el jugador actual envió la solicitud
+      setWaitingRevealMessage(null);
+      
       // Si el secreto revelado pertenece al jugador actual, actualizar myRevealedSecretIndexes
       // Usar target_player_id que es quien tiene el secreto revelado
       if (String(data.target_player_id) === String(playerId)) {
@@ -572,13 +581,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const handleDetectiveRevealRequested = (data) => {
       console.log("🕵️ Solicitud de revelación recibida:", data);
       
-      // Si el jugador actual es el objetivo, guardar la solicitud
+      // Si el jugador actual es el objetivo, guardar la solicitud y mostrar mensaje
       if (data.target_id === playerId) {
         setRevealRequestFrom({
           requesterId: data.requester_id,
           requesterName: data.requester_name
         });
-        // No mostrar alert - el botón especial es suficiente indicación visual
+        setRequestedRevealMessage(`${data.requester_name} te ha solicitado que reveles un secreto`);
         console.log(`🕵️ ${data.requester_name} te ha solicitado que reveles un secreto`);
       }
       
@@ -846,7 +855,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         // Recargar las cartas de la mano para que desaparezcan las jugadas
         await loadCards();
         
-        alert(`Solicitud enviada a ${opponents.find(p => p.id === targetPlayerForReveal)?.name}. Espera a que revele su secreto.`);
+        // Mostrar mensaje flotante en lugar de alert
+        const targetName = opponents.find(p => p.id === targetPlayerForReveal)?.name || "jugador";
+        setWaitingRevealMessage(`Esperando a que ${targetName} revele su secreto...`);
         
         // Limpiar estados
         setTargetPlayerForReveal(null);
@@ -988,25 +999,27 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Oponentes calculados a partir de playersList (excluye al jugador actual)
   const opponents = useMemo(() => {
     try {
-      return (playersList || [])
+      const result = (playersList || [])
         .filter((p) => String(p.id) !== String(playerId))
         .map((p) => {
           // IMPORTANTE: p.secrets ya viene del backend con la información completa
           // de revelación (revealed: true/false), NO sobrescribir con allPlayersSecrets
+          const finalSecrets = Array.isArray(p.secrets) && p.secrets.length > 0
+            ? p.secrets
+            : allPlayersSecrets?.[p.id]?.map((s) => ({
+                type: s,
+                value: s,
+                revealed: false,
+              })) || [];
+          
           return {
             ...p,
-            // Solo usar allPlayersSecrets si p.secrets no existe o está vacío
-            secrets:
-              Array.isArray(p.secrets) && p.secrets.length > 0
-                ? p.secrets
-                : allPlayersSecrets?.[p.id]?.map((s) => ({
-                    type: s,
-                    value: s,
-                    revealed: false,
-                  })) || [],
+            secrets: finalSecrets,
           };
         });
-    } catch {
+      return result;
+    } catch (e) {
+      console.error('❌ Error en opponents useMemo:', e);
       return [];
     }
   }, [playersList, playerId, allPlayersSecrets]);
@@ -1200,6 +1213,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     setShowConfirmRevealRequested(false);
     setSelectedMySecretIndex(null);
+    setRequestedRevealMessage(null); // Limpiar mensaje flotante después de cerrar modal
     loadSecrets();
   };
 
@@ -2162,7 +2176,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               playerId={playerId}
               onClose={() => setShowSecretsManager(false)}
               revealRequestFrom={revealRequestFrom}
-              onRevealRequestComplete={() => setRevealRequestFrom(null)}
+              onRevealRequestComplete={() => {
+                setRevealRequestFrom(null);
+                setRequestedRevealMessage(null);
+              }}
             />
           )}
 
@@ -2843,6 +2860,54 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           isSocialDisgrace={revealNotification.isSocialDisgrace}
           onComplete={() => setRevealNotification(null)}
         />
+      )}
+
+      {/* Mensaje flotante: Esperando revelación de secreto */}
+      {waitingRevealMessage && (
+        <div
+          style={{
+            position: "fixed",
+            top: "20px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            background: "rgba(30, 136, 229, 0.95)",
+            color: "white",
+            padding: "16px 32px",
+            borderRadius: "12px",
+            fontSize: "16px",
+            fontWeight: "bold",
+            boxShadow: "0 8px 24px rgba(30, 136, 229, 0.6)",
+            zIndex: 2000,
+            border: "2px solid rgba(255, 255, 255, 0.3)",
+            animation: "pulse 2s infinite",
+          }}
+        >
+          🕵️ {waitingRevealMessage}
+        </div>
+      )}
+
+      {/* Mensaje flotante: Te solicitaron revelar secreto */}
+      {requestedRevealMessage && (
+        <div
+          style={{
+            position: "fixed",
+            top: "20px",
+            left: "50%",
+            transform: "translateX(-50%)",
+            background: "rgba(233, 30, 99, 0.95)",
+            color: "white",
+            padding: "16px 32px",
+            borderRadius: "12px",
+            fontSize: "16px",
+            fontWeight: "bold",
+            boxShadow: "0 8px 24px rgba(233, 30, 99, 0.6)",
+            zIndex: 2000,
+            border: "2px solid rgba(255, 255, 255, 0.3)",
+            animation: "pulse 2s infinite",
+          }}
+        >
+          🔍 {requestedRevealMessage}
+        </div>
       )}
     </div>
   );
