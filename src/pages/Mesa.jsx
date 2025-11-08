@@ -156,6 +156,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Estados para mensajes flotantes de REQUEST_REVEAL
   const [waitingRevealMessage, setWaitingRevealMessage] = useState(null); // Mensaje para quien envió la solicitud
   const [requestedRevealMessage, setRequestedRevealMessage] = useState(null); // Mensaje para quien recibe la solicitud
+  const [satterthwaiteBonus, setSatterthwaiteBonus] = useState(false); // Si se jugó Satterthwaite + Wildcard
 
   // Hook para manejar efectos de detectives
   const {
@@ -300,6 +301,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const handleSecretRevealed = (data) => {
       // Limpiar mensaje de espera si el jugador actual envió la solicitud
       setWaitingRevealMessage(null);
+      
+      // Si había bonus de Satterthwaite + Wildcard activo, mostrar mensaje
+      if (satterthwaiteBonus) {
+        console.log("🎭 Mostrando mensaje de bonus de Satterthwaite + Wildcard");
+        setWaitingRevealMessage("Puedes robarle el secreto revelado");
+        // Limpiar el bonus después de 5 segundos
+        setTimeout(() => {
+          setWaitingRevealMessage(null);
+          setSatterthwaiteBonus(false);
+        }, 5000);
+      }
       
       // Si el secreto revelado pertenece al jugador actual, actualizar myRevealedSecretIndexes
       // Usar target_player_id que es quien tiene el secreto revelado
@@ -855,6 +867,36 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           // NO enviar effect_target_player_id ni effect_secret_index aquí
         });
         console.log("✅ Set jugado:", respPlay);
+        
+        // Detectar si es Satterthwaite con Wildcard
+        console.log("🔍 Cartas seleccionadas para detectar bonus:", selectedCards);
+        
+        const hasSatterthwaite = selectedCards.some(card => {
+          const isSatter = card.t === "Mr Satterthwaite" || 
+                          card.type === "Mr Satterthwaite" ||
+                          card.name === "Mr Satterthwaite" ||
+                          (card.t && card.t.includes("Satterthwaite"));
+          if (isSatter) console.log("✅ Satterthwaite encontrado:", card);
+          return isSatter;
+        });
+        
+        const hasWildcard = selectedCards.some(card => {
+          const isWild = card.type === "WILDCARD" || 
+                         (card.t && card.t.toLowerCase().includes("wildcard")) ||
+                         (card.name && card.name.toLowerCase().includes("wildcard")) ||
+                         card.t === "Harley Quin Wildcard";
+          if (isWild) console.log("✅ Wildcard encontrado:", card);
+          return isWild;
+        });
+        
+        console.log(`🎭 ¿Tiene Satterthwaite? ${hasSatterthwaite}`);
+        console.log(`🃏 ¿Tiene Wildcard? ${hasWildcard}`);
+        
+        // Guardar el bonus para mostrarlo después de que se revele el secreto
+        if (hasSatterthwaite && hasWildcard) {
+          console.log("🎉 BONUS ACTIVADO: Se mostrará mensaje después de la revelación");
+          setSatterthwaiteBonus(true);
+        }
         
         // Recargar las cartas de la mano para que desaparezcan las jugadas
         await loadCards();
