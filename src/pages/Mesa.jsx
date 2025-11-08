@@ -887,7 +887,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   //---para PASAR UNA CARTA A LOS DEMAS JUGADORES EN UNA DIRECCION ---
-  const handlePassHandCardClick = () => {
+/*   const handlePassHandCardClick = () => {
     if (!selectedOpponentId) return;
     setShowConfirmPassHandCard(true);
   };
@@ -914,12 +914,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setShowConfirmPassHandCard(false);
     setSelectedOpponentId(null);
   };
-
+*/
   const handleStealRevealedSecretClick = () => {
     if (!selectedOpponentSecretData || !selectedOpponentSecretData.isRevealed)
       return;
     setShowConfirmStealRevealedSecret(true);
-  };
+  }; 
 
   // Wrap original onDescartar to increment discardVersion after success
   const handleDescartar = async () => {
@@ -1127,20 +1127,53 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 zIndex: 5,
               }}
             >
-              {opponents.map((p, idx) => (
-                <OpponentHud
-                  key={p.id ?? idx}
-                  player={p}
-                  rot={0}
-                  isTurn={p.name === currentPlayerName}
-                  onSecretSelect={handleSelectOpponentSecret}
-                  selectedSecret={selectedOpponentSecret}
-                  onPlayerSelect={handleSelectOpponent}
-                  selectedPlayerId={selectedOpponentId}
-                  murdererInfo={murdererInfo}
-                  accompliceInfo={accompliceInfo}
-                />
-              ))}
+              {/* 2. Mapeamos tu variable 'opponents' LOCAL */}
+              {opponents.map((p, idx) => {
+                
+                // 3. Comprobamos la selección usando el ESTADO DEL HOOK
+                const isSelected = state.selectedOpponentId === p.id;
+
+                return (
+                  <div
+                    key={p.id ?? idx}
+                    // 4. El 'onClick' llama a la ACCIÓN DEL HOOK
+                    onClick={() => {
+                      if (isSelected) {
+                        actions.setSelectedOpponentId(null); // Deseleccionar
+                      } else {
+                        actions.setSelectedOpponentId(p.id); // Seleccionar
+                      }
+                    }}
+                    style={{
+                      cursor: "pointer",
+                      // 5. El resaltado usa el ESTADO DEL HOOK
+                      border: isSelected
+                        ? "3px solid #00FFFF" // Resaltado cian
+                        : "3px solid transparent",
+                      borderRadius: "10px",
+                      transition: "border 0.2s",
+                    }}
+                  >
+                    <OpponentHud
+                      player={p}
+                      rot={0}
+                      // Asumo que 'currentPlayerName' viene de 'state'
+                      isTurn={p.name === state.currentPlayerName} 
+                      
+                      // Tus props de secretos están bien
+                      onSecretSelect={handleSelectOpponentSecret}
+                      selectedSecret={selectedOpponentSecret}
+                      
+                      // ¡YA NO necesitas 'onPlayerSelect' ni 'selectedPlayerId'!
+                      // El 'div' exterior se encarga de todo.
+                      
+                      // Asumo que esto viene de 'state'
+                      murdererInfo={state.murdererInfo}
+                      accompliceInfo={state.accompliceInfo}
+                    />
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -1260,39 +1293,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   </button>
                 )}
 
-              {/* Botón: Pasar Carta (se queda igual) */}
-              {selectedOpponentId && (
-                <button
-                  onClick={handlePassHandCardClick}
-                  style={{
-                    padding: "10px 18px",
-                    background: "linear-gradient(135deg, #f9a825, #f57f17)",
-                    color: "white",
-                    border: "2px solid rgba(249, 168, 37, 0.5)",
-                    borderRadius: "10px",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    boxShadow: "0 4px 12px rgba(249, 168, 37, 0.4)",
-                    transition: "all 0.2s",
-                    whiteSpace: "nowrap",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow =
-                      "0 6px 16px rgba(249, 168, 37, 0.6)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow =
-                      "0 4px 12px rgba(249, 168, 37, 0.4)";
-                  }}
-                >
-                  pasar una carta
-                </button>
-              )}
+              
             </div>
           )}
+
+          
 
           {showTurnEnded && (
             <div className="turn-ended-overlay">
