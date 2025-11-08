@@ -848,6 +848,8 @@ function showCardPickerModal(hand = []) {
   // ===============================
   async function addSpecificCardToSet({ setId, cardServerId, effect_target_player_id, effect_secret_index }) {
     try {
+      console.log("🔧 addSpecificCardToSet called with:", { setId, cardServerId, effect_target_player_id, effect_secret_index });
+      
       if (!setId) throw new Error("No se pudo identificar el set destino.");
       if (!cardServerId) throw new Error("No se especificó la carta a agregar.");
 
@@ -860,6 +862,8 @@ function showCardPickerModal(hand = []) {
         if (idx < 0) throw new Error("No se encontró el índice del set destino.");
         targetIndex = idx;
       }
+
+      console.log("📊 Target set index:", targetIndex);
 
       // 2) Preparar request body
       
@@ -876,8 +880,12 @@ function showCardPickerModal(hand = []) {
         requestBody.effect_secret_index = effect_secret_index;
       }
       
+      console.log("📤 Request body:", requestBody);
+      
       // 3) Llamar backend
       const res = await gameService.AddCartToSet(requestBody);
+      
+      console.log("✅ Backend response:", res);
 
 
       // 4) Refrescar estados

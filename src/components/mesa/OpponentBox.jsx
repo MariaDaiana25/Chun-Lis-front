@@ -106,6 +106,7 @@ export default function OpponentBox({
             : undefined;
           const src = pickImg(secret);
           const revealed = isRevealed(secret);
+          
           return (
             <img
               key={i}
