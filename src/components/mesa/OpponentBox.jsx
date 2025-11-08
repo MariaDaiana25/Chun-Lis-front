@@ -16,6 +16,8 @@ export default function OpponentBox({
   // información de roles
   murdererInfo = null,
   accompliceInfo = null,
+  // secreto con borde dorado (Satterthwaite + Wildcard)
+  goldenSecret = null,
 }) {
   const innerRot = -rot;
   
@@ -107,6 +109,11 @@ export default function OpponentBox({
           const src = pickImg(secret);
           const revealed = isRevealed(secret);
           
+          // Verificar si este secreto tiene el borde dorado (Satterthwaite + Wildcard)
+          const isGolden = goldenSecret && 
+                          String(goldenSecret.playerId) === String(player?.id) && 
+                          goldenSecret.secretIndex === i;
+          
           return (
             <img
               key={i}
@@ -120,18 +127,21 @@ export default function OpponentBox({
               height={80}
               style={{
                 borderRadius: 6,
-                boxShadow:
-                  selectedIndex === i
+                boxShadow: isGolden
+                  ? "0 0 20px rgba(255, 215, 0, 0.9), 0 4px 12px rgba(255, 215, 0, 0.6)"
+                  : selectedIndex === i
                     ? "0 8px 16px rgba(0,0,0,0.35)"
                     : "0 2px 6px rgba(0,0,0,0.14)",
                 objectFit: "cover",
                 background: "rgba(0,0,0,0.15)",
                 cursor: onSecretSelect ? "pointer" : "default",
-                transform:
-                  selectedIndex === i
+                transform: isGolden
+                  ? "translateY(-8px) scale(1.05)"
+                  : selectedIndex === i
                     ? "translateY(-10px) scale(1.03)"
                     : "translateY(0) scale(1)",
                 transition: "transform 120ms ease, box-shadow 120ms ease",
+                border: isGolden ? "3px solid gold" : "none",
               }}
               onError={(e) => {
                 e.currentTarget.src = revealed ? secretBack : secretFront;

@@ -157,6 +157,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [waitingRevealMessage, setWaitingRevealMessage] = useState(null); // Mensaje para quien envió la solicitud
   const [requestedRevealMessage, setRequestedRevealMessage] = useState(null); // Mensaje para quien recibe la solicitud
   const [satterthwaiteBonus, setSatterthwaiteBonus] = useState(false); // Si se jugó Satterthwaite + Wildcard
+  const [goldenSecret, setGoldenSecret] = useState(null); // { playerId, secretIndex } para resaltar con borde dorado
 
   // Hook para manejar efectos de detectives
   const {
@@ -306,11 +307,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       if (satterthwaiteBonus) {
         console.log("🎭 Mostrando mensaje de bonus de Satterthwaite + Wildcard");
         setWaitingRevealMessage("Puedes robarle el secreto revelado");
-        // Limpiar el bonus después de 5 segundos
+        
+        // Guardar el secreto para resaltarlo con borde dorado
+        setGoldenSecret({
+          playerId: data.target_player_id,
+          secretIndex: data.secret_index
+        });
+        
+        // Limpiar el bonus después de 7 segundos
         setTimeout(() => {
           setWaitingRevealMessage(null);
           setSatterthwaiteBonus(false);
-        }, 5000);
+          setGoldenSecret(null); // También limpiar el resaltado
+        }, 7000);
       }
       
       // Si el secreto revelado pertenece al jugador actual, actualizar myRevealedSecretIndexes
@@ -1828,6 +1837,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   selectedPlayerId={selectedOpponentId}
                   murdererInfo={murdererInfo}
                   accompliceInfo={accompliceInfo}
+                  goldenSecret={goldenSecret}
                 />
               ))}
             </div>
