@@ -977,23 +977,20 @@ export function useMesaGame({ gameId, playerId }) {
       setError("Debes seleccionar exactamente UNA carta.");
       return;
     }
+    let cardName = card.t;
 
     // Si es la carta especial "Look into the ashes", mostrar el modal de descarte en modo pick
-    if (card.t === "Look into the ashes") {
+    if (cardName === "Look into the ashes") {
       setPendingDiscardCard({ card });
       setShowDiscardModal(true);
       return;
     }
 
-    let cardName = card.t; // Esto es "Card trade"
+     // Esto es "Card trade"
     if (cardName === "Card trade") {
-      cardName = "Card Trade"; // Lo corregimos a "Card Trade"
+      cardName = "Card Trade";
     }
-    // --- FIN CORRECCIÓN 1 ---
 
-
-    // --- LÓGICA "Card Trade" ---
-    // Usamos la variable 'cardName' corregida
     if (cardName === "Card Trade" && extraDataParam === null) {
       if (!selectedOpponentId) {
         setError("Selecciona un oponente para 'Card Trade'.");
@@ -1023,25 +1020,22 @@ export function useMesaGame({ gameId, playerId }) {
         alert("Índice de carta objetivo inválido.");
         return;
       }
-      
-      // --- 2. CORRECCIÓN DE 'extraData' ---
-      // Armamos el extraData con las claves que espera tu backend
+
       extraDataParam = {
         target_player_id: selectedOpponentId,
-        player_card_index: ownCardIndex, // Corregido de "own_card_index"
-        target_player_card_index: targetCardIndex, // Corregido de "target_card_index"
+        player_card_index: ownCardIndex,
+        target_player_card_index: targetCardIndex, 
       };
-      // --- FIN CORRECCIÓN 2 ---
     }
 
 
-    if (extraDataParam === null && card.t === "Dead card folly") {
+    if (extraDataParam === null && cardName === "Dead card folly") {
       setEventToPlay(card);
       return;
     }
 
     // Early train to paddington y Delay the murderer's escape: refrescar todo el estado
-    if (card.t === "Early train to Paddington" || card.t === "Delay the murderer's escape!") {
+    if (cardName === "Early train to Paddington" || cardName === "Delay the murderer's escape!") {
       setLoading(true);
       setError("");
       setEventToPlay(null);
@@ -1049,7 +1043,7 @@ export function useMesaGame({ gameId, playerId }) {
         await gameService.playEventCard({
           gameId: gameId,
           playerId: playerId,
-          cardName: card.t,
+          cardName: cardName,
           extraData: {}
         });
         await loadCards();
@@ -1075,7 +1069,7 @@ export function useMesaGame({ gameId, playerId }) {
       const response = await gameService.playEventCard({
         playerId: playerId,
         gameId: gameId,
-        cardName: card.t,
+        cardName: cardName,
         extraData: data
       });
       const phase = response?.effect_applied?.phase;
@@ -1166,6 +1160,7 @@ export function useMesaGame({ gameId, playerId }) {
       refreshTurnInfo();
       refreshDecksCount();
       loadAllPlayersSecrets();
+      loadCards();
 
     }, 5000); // 5 segundos en lugar de 2.5
     return () => clearInterval(id);
