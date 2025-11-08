@@ -124,6 +124,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // selección de secreto de oponente
   const [selectedOpponentSecret, setSelectedOpponentSecret] = useState(null); // { opponentId, index }
 
+  // Estado simple para desgracia social
+  const [inSocialDisgrace, setInSocialDisgrace] = useState(false);
+  // Contadores de acciones en desgracia social (se resetean al inicio del turno)
+  const [socialDisgraceDrawCount, setSocialDisgraceDrawCount] = useState(0);
+  const [socialDisgraceDiscardCount, setSocialDisgraceDiscardCount] =
+    useState(0);
+
   // Estado para la notificación de secreto revelado
   const [revealNotification, setRevealNotification] = useState(null); // { playerName, secret }
 
@@ -153,6 +160,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       label: normalizeLabel(c.label || c.name || c.t || c.id || "?"),
     })),
   }));
+
+  // Resetear contadores de desgracia social al inicio del turno
+  useEffect(() => {
+    if (isMyTurn) {
+      setSocialDisgraceDrawCount(0);
+      setSocialDisgraceDiscardCount(0);
+    }
+  }, [isMyTurn]);
 
   useEffect(() => {
     if (!showSets) return;
@@ -477,6 +492,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       loadSecrets();
     };
 
+    // Handlers para desgracia social
+    const handleSocialDisgrace = (data) => {
+      console.log("🥲 Jugador en desgracia social:", data);
+      if (data?.player_name) {
+        // Si es el jugador actual
+        const currentPlayer = playersList.find((p) => p.id === playerId);
+        if (currentPlayer?.name === data.player_name) {
+          setInSocialDisgrace(true);
+        }
+        // Recargar jugadores para actualizar UI
+        loadPlayers();
+      }
+    };
+
+    const handleRemovedSocialDisgrace = (data) => {
+      console.log("😊 Jugador salió de desgracia social:", data);
+      if (data?.player_name) {
+        const currentPlayer = playersList.find((p) => p.id === playerId);
+        if (currentPlayer?.name === data.player_name) {
+          setInSocialDisgrace(false);
+        }
+        loadPlayers();
+      }
+    };
+
     WSService.on("secret_revealed", handleSecretRevealed);
     WSService.on("murderer_revealed", handleMurdererRevealed);
     WSService.on("game_finished", handleGameFinished);
@@ -487,6 +527,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("set_stolen", handleSetStolen);
     WSService.on("discard_cards", handleDiscardCards);
     WSService.on("player_update", handleLoadSecrets);
+    WSService.on("social_disgrace", handleSocialDisgrace);
+    WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
 
     // Cleanup
     return () => {
@@ -500,6 +542,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("set_stolen", handleSetStolen);
       WSService.off("discard_cards", handleDiscardCards);
       WSService.off("player_update", handleLoadSecrets);
+      WSService.off("social_disgrace", handleSocialDisgrace);
+      WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
     };
   }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
 
@@ -509,9 +553,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     ); */
 
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
-  const disableDraw = finished;
-  const disableDiscard = finished;
-  const disableEndTurn = !isMyTurn || finished;
+
+  // En desgracia social: solo puede robar 1 vez, descartar 1 vez y finalizar turno
+  const disableDraw =
+    finished || (inSocialDisgrace && socialDisgraceDrawCount >= 1);
+  const disableDiscard =
+    finished || (inSocialDisgrace && socialDisgraceDiscardCount >= 1);
+  const disableEndTurn = !isMyTurn || finished; // Puede finalizar turno incluso en desgracia social
+  const disablePlaySet = inSocialDisgrace;
+  const disablePlayEvent = inSocialDisgrace;
 
   const esJugableSet = (cards) => {
     if (!cards || cards.length === 0) return false;
@@ -927,9 +977,90 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       .map((uid) => myHand.find((c) => c.id === uid))
       .filter((c) => c?.fromServer)
       .map((c) => String(c.serverId));
+
+    // En desgracia social, solo puede descartar 1 carta a la vez
+    if (inSocialDisgrace && serverIds.length > 1) {
+      alert("En desgracia social solo puedes descartar 1 carta a la vez");
+      return;
+    }
+
+    // En desgracia social, verificar que no haya descartado ya
+    if (inSocialDisgrace && socialDisgraceDiscardCount >= 1) {
+      alert("Ya descartaste una carta este turno");
+      return;
+    }
+
+    // Incrementar ANTES de descartar para evitar race conditions
+    if (inSocialDisgrace) {
+      setSocialDisgraceDiscardCount((count) => count + 1);
+    }
+
     const result = await onDescartar(serverIds);
     // If discard was successful, increment discardVersion
-    if (result !== false) setDiscardVersion((v) => v + 1);
+    if (result !== false) {
+      setDiscardVersion((v) => v + 1);
+    } else {
+      // Si falló, revertir el contador
+      if (inSocialDisgrace) {
+        setSocialDisgraceDiscardCount((count) => Math.max(0, count - 1));
+      }
+    }
+  };
+
+  // Wrap onReponer para incrementar contador en desgracia social
+  const handleReponer = async () => {
+    // En desgracia social, verificar que no haya robado ya
+    if (inSocialDisgrace && socialDisgraceDrawCount >= 1) {
+      alert("Ya robaste una carta este turno");
+      return;
+    }
+
+    // Incrementar ANTES para evitar race conditions
+    if (inSocialDisgrace) {
+      setSocialDisgraceDrawCount((count) => count + 1);
+    }
+
+    const result = await onReponer();
+
+    // Si falló, revertir el contador
+    if (result === false && inSocialDisgrace) {
+      setSocialDisgraceDrawCount((count) => Math.max(0, count - 1));
+    }
+  };
+
+  // Wrap takeDraftCard para incrementar contador en desgracia social
+  const handleTakeDraftCard = async (cardId) => {
+    // En desgracia social, verificar que no haya robado ya
+    if (inSocialDisgrace && socialDisgraceDrawCount >= 1) {
+      alert("Ya robaste una carta este turno");
+      return;
+    }
+
+    // Incrementar ANTES para evitar race conditions
+    if (inSocialDisgrace) {
+      setSocialDisgraceDrawCount((count) => count + 1);
+    }
+
+    const result = await actions.takeDraftCard(cardId);
+
+    // Si falló, revertir el contador
+    if (result === false && inSocialDisgrace) {
+      setSocialDisgraceDrawCount((count) => Math.max(0, count - 1));
+    }
+  };
+
+  // Wrapper para toggleSelected que limita a 1 carta en desgracia social
+  const handleToggleSelected = (cardId) => {
+    if (inSocialDisgrace) {
+      // Si ya hay una carta seleccionada y se intenta seleccionar otra
+      if (selected.length > 0 && !selected.includes(cardId)) {
+        // Deseleccionar todo y seleccionar la nueva
+        setSelected([cardId]);
+        return;
+      }
+    }
+    // Comportamiento normal
+    actions.toggleSelected(cardId);
   };
 
   const esJugableEvento = (cards) => {
@@ -946,6 +1077,36 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     <div className="mesa-page fullscreen">
       <div className="mesa-frame fill">
         <div className="mesa-cloth fill" style={{ position: "relative" }}>
+          {/* Badge de desgracia social */}
+          {inSocialDisgrace && (
+            <div
+              style={{
+                position: "absolute",
+                top: "20px",
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 1000,
+                background: "linear-gradient(135deg, #ff6b6b 0%, #c92a2a 100%)",
+                color: "white",
+                padding: "10px 24px",
+                borderRadius: "12px",
+                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)",
+                fontSize: "18px",
+                fontWeight: "bold",
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                border: "2px solid rgba(255, 255, 255, 0.2)",
+              }}
+            >
+              <span style={{ fontSize: "24px" }}>🥲</span>
+              <span>En Desgracia Social</span>
+              <span style={{ fontSize: "12px", opacity: 0.9 }}>
+                (Solo podes descartar 1, alzar 1 y finalizar turno)
+              </span>
+            </div>
+          )}
+
           <main
             style={{
               display: "flex",
@@ -1067,21 +1228,22 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   error={draftError}
                   myHand={myHand}
                   isMyTurn={isMyTurn}
-                  takeDraftCard={actions.takeDraftCard}
+                  takeDraftCard={handleTakeDraftCard}
                   draftSelected={state.draftSelected}
                   toggleDraftSelect={actions.toggleDraftSelect}
+                  disableTake={inSocialDisgrace && socialDisgraceDrawCount >= 1}
                 />
               </div>
               <div style={{ marginBottom: "10px" }}>
                 <PlayerHand
                   hand={myHand}
                   selectedIds={selected}
-                  onToggle={actions.toggleSelected}
+                  onToggle={handleToggleSelected}
                   secrets={mySecrets}
                   showOwnSecrets={true}
                   onDescartar={handleDescartar}
                   onJugarSet={handleJugarSet}
-                  onReponer={onReponer}
+                  onReponer={handleReponer}
                   onPassAction={() => console.log("Pasar acción")}
                   onEndTurn={onEndTurn}
                   needToFull={needToFull}
@@ -1092,11 +1254,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   disablePass={false}
                   disableDiscard={disableDiscard}
                   disableEndTurn={disableEndTurn}
+                  disableJugarSet={disablePlaySet}
                   onSecretSelect={handleSelectMySecret}
                   selectedSecretIndex={selectedMySecretIndex}
                   revealedSecretIndexes={myRevealedSecretIndexes}
                   onJugarEvent={() => onJugarEvent(null)}
-                  disableJugarEvent={state.disableJugarEvent}
+                  disableJugarEvent={
+                    state.disableJugarEvent || inSocialDisgrace
+                  }
                 />
               </div>
             </section>
