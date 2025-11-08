@@ -17,6 +17,7 @@ import RoleReveal from "../components/mesa/RoleReveal.jsx";
 import secretService from "../services/secretService.js";
 import Card from "../components/Card.jsx";
 import WSService from "../services/WSService.js";
+import DiscardModal from "../components/mesa/DiscardModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -96,16 +97,23 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       myRole,
       murdererInfo,
       accompliceInfo,
-      allPlayersSecretsKeys: Object.keys(allPlayersSecrets || {})
+      allPlayersSecretsKeys: Object.keys(allPlayersSecrets || {}),
     });
-  }, [myHand, mySecrets, myRole, murdererInfo, accompliceInfo, loadAllPlayersSecrets]);
+  }, [
+    myHand,
+    mySecrets,
+    myRole,
+    murdererInfo,
+    accompliceInfo,
+    loadAllPlayersSecrets,
+  ]);
 
   // ===== ventana grande de PlayedSets (controlada desde Mesa) =====
   const [showSets, setShowSets] = useState(false);
 
   //Controla el modal de secretos
   const [showSecretsManager, setShowSecretsManager] = useState(false);
-  
+
   // Controla la animación de revelación de rol
   const [showRoleReveal, setShowRoleReveal] = useState(false);
   const [roleRevealShown, setRoleRevealShown] = useState(false);
@@ -189,32 +197,35 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // Cargar secretos de todos los jugadores solo UNA VEZ cuando se detecta el rol
   useEffect(() => {
-    if ((myRole === "murderer" || myRole === "accomplice") && playersList.length > 0) {
+    if (
+      (myRole === "murderer" || myRole === "accomplice") &&
+      playersList.length > 0
+    ) {
       console.log("🔍 Cargando secretos de todos los jugadores (única vez)");
       loadAllPlayersSecrets(playersList);
     }
     // Solo depende de myRole - se ejecuta una vez cuando el rol cambia de null a murderer/accomplice
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [myRole, playersList,]);
+  }, [myRole, playersList]);
 
   // Mostrar animación de revelación de rol cuando se carga la información
   useEffect(() => {
     // Verificar localStorage para no mostrar si ya se mostró antes
     const revealKey = `role_reveal_shown_${gameId}_${playerId}`;
     const alreadyShown = localStorage.getItem(revealKey);
-    
+
     console.log("🎬 Verificando animación de revelación:", {
       myRole,
       murdererInfo,
       accompliceInfo,
       alreadyShown,
-      roleRevealShown
+      roleRevealShown,
     });
-    
+
     if (alreadyShown || roleRevealShown) {
       return;
     }
-    
+
     if (myRole && (myRole === "murderer" || myRole === "accomplice")) {
       // Mostrar animación siempre que tengamos el rol
       // El componente RoleReveal manejará si mostrar o no la fase del compañero
@@ -239,7 +250,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         setMyRevealedSecretIndexes((prev) => {
           if (data.secret_index !== null && data.secret_index !== undefined) {
             if (!prev.includes(data.secret_index)) {
-              console.log(`✅ Agregando índice ${data.secret_index} a mis secretos revelados`);
+              console.log(
+                `✅ Agregando índice ${data.secret_index} a mis secretos revelados`
+              );
               return [...prev, data.secret_index];
             }
           }
@@ -340,7 +353,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         setMyRevealedSecretIndexes((prev) => {
           if (data.secret_index !== null && data.secret_index !== undefined) {
             if (!prev.includes(data.secret_index)) {
-              console.log(`✅ Agregando índice ${data.secret_index} a mis secretos revelados (asesino)`);
+              console.log(
+                `✅ Agregando índice ${data.secret_index} a mis secretos revelados (asesino)`
+              );
               return [...prev, data.secret_index];
             }
           }
@@ -498,11 +513,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const disableEndTurn = !isMyTurn || finished;
 
   const esJugableSet = (cards) => {
-  if (!cards || cards.length === 0) return false;
-  // Un set solo puede tener cartas de detective o lugar
-  return cards.every(card => card.type === 'DETECTIVE' || card.type === 'PLACE');
-};
-
+    if (!cards || cards.length === 0) return false;
+    // Un set solo puede tener cartas de detective o lugar
+    return cards.every(
+      (card) => card.type === "DETECTIVE" || card.type === "PLACE"
+    );
+  };
 
   const handleJugarSet = () => {
     const serverIds = selected
@@ -545,9 +561,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           return {
             ...p,
             // Solo usar allPlayersSecrets si p.secrets no existe o está vacío
-            secrets: (Array.isArray(p.secrets) && p.secrets.length > 0) 
-              ? p.secrets 
-              : (allPlayersSecrets?.[p.id]?.map(s => ({ type: s, value: s, revealed: false })) || [])
+            secrets:
+              Array.isArray(p.secrets) && p.secrets.length > 0
+                ? p.secrets
+                : allPlayersSecrets?.[p.id]?.map((s) => ({
+                    type: s,
+                    value: s,
+                    revealed: false,
+                  })) || [],
           };
         });
     } catch {
@@ -580,21 +601,27 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Este es el efecto PRINCIPAL que sincroniza con el servidor
   useEffect(() => {
     if (!gameId || !playerId || !mySecrets || mySecrets.length === 0) return;
-    
+
     const loadRevealedIndexes = async () => {
       try {
-        const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+        const baseUrl =
+          import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
         const res = await fetch(
-          `${baseUrl}/game/${encodeURIComponent(gameId)}/secretos?player_id=${playerId}`,
+          `${baseUrl}/game/${encodeURIComponent(
+            gameId
+          )}/secretos?player_id=${playerId}`,
           {
             headers: { "X-Player-Id": String(playerId) },
           }
         );
-        
+
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.revealed_secret_indexes)) {
-            console.log("✅ Cargando índices revelados desde backend:", data.revealed_secret_indexes);
+            console.log(
+              "✅ Cargando índices revelados desde backend:",
+              data.revealed_secret_indexes
+            );
             setMyRevealedSecretIndexes(data.revealed_secret_indexes);
             setRevealedIndexesLoaded(true);
           }
@@ -616,7 +643,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         setRevealedIndexesLoaded(true);
       }
     };
-    
+
     loadRevealedIndexes();
     // Solo cargar una vez cuando cambian los secretos
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -625,7 +652,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Backup en localStorage SOLO después de que se haya cargado desde el backend
   useEffect(() => {
     if (!revealedIndexesLoaded) return; // No guardar hasta que hayamos cargado del backend
-    
+
     try {
       const storageKey = `revealed_secrets_${gameId}_${playerId}`;
       localStorage.setItem(storageKey, JSON.stringify(myRevealedSecretIndexes));
@@ -745,27 +772,41 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // Selección de jugador oponente (para pedirle que revele un secreto)
   const [selectedOpponentId, setSelectedOpponentId] = useState(null);
-  const [showConfirmRevealRequest, setShowConfirmRevealRequest] = useState(false);
+  const [showConfirmRevealRequest, setShowConfirmRevealRequest] =
+    useState(false);
   // Nuevos estados para las acciones de jugador
   const [showConfirmStealSecret, setShowConfirmStealSecret] = useState(false);
   const [showConfirmPassHandCard, setShowConfirmPassHandCard] = useState(false);
-  const [showConfirmStealRevealedSecret, setShowConfirmStealRevealedSecret] = useState(false);
+  const [showConfirmStealRevealedSecret, setShowConfirmStealRevealedSecret] =
+    useState(false);
 
   const selectedOpponentSecretData = useMemo(() => {
     if (!selectedOpponentSecret) return null;
     const { opponentId, index } = selectedOpponentSecret;
-    const opponent = playersList.find(p => String(p.id) === String(opponentId));
+    const opponent = playersList.find(
+      (p) => String(p.id) === String(opponentId)
+    );
 
     // Si no encontramos al oponente o sus secretos
-    if (!opponent || !Array.isArray(opponent.secrets) || !opponent.secrets[index]) {
-      return { isRevealed: false, opponentId, index, opponentName: opponent?.name };
+    if (
+      !opponent ||
+      !Array.isArray(opponent.secrets) ||
+      !opponent.secrets[index]
+    ) {
+      return {
+        isRevealed: false,
+        opponentId,
+        index,
+        opponentName: opponent?.name,
+      };
     }
-    
+
     const secret = opponent.secrets[index];
-    
+
     // Verificamos el estado 'revealed' (incluimos varias formas por si acaso)
-    const isRevealed = secret.revealed || secret.is_revealed || secret.status === 'revealed';
-    
+    const isRevealed =
+      secret.revealed || secret.is_revealed || secret.status === "revealed";
+
     return {
       ...secret,
       isRevealed,
@@ -821,9 +862,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   const handleConfirmStealSecret = async () => {
     if (!selectedOpponentSecretData) return;
-    
-    const { opponentId, index, type, opponentName } = selectedOpponentSecretData; 
-    console.log(`Iniciando robo del secreto REVELADO: "${type}" (índice: ${index}) de ${opponentName}`);
+
+    const { opponentId, index, type, opponentName } =
+      selectedOpponentSecretData;
+    console.log(
+      `Iniciando robo del secreto REVELADO: "${type}" (índice: ${index}) de ${opponentName}`
+    );
 
     try {
       const res = await secretService.steal({
@@ -831,12 +875,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         secret_index: Number(index),
         destination_player: Number(opponentId),
         origin_player: Number(playerId),
-      })
+      });
       console.log("Respuesta del robo de secreto:", res);
     } catch (err) {
       console.error("Error al robar secreto:", err);
     }
-    
+
     setShowConfirmStealSecret(false);
     setSelectedOpponentSecret(null);
     loadSecrets();
@@ -851,7 +895,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const handleConfirmPassHandCard = async () => {
     if (!selectedOpponentId) return;
 
-    const opponentName = opponents.find(p => String(p.id) === String(selectedOpponentId))?.name;
+    const opponentName = opponents.find(
+      (p) => String(p.id) === String(selectedOpponentId)
+    )?.name;
 
     try {
       // como se deberia ver el endpoint
@@ -861,18 +907,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       //   target_id: selectedOpponentId
       // });
       alert(`pasaste una carta a la mano de ${opponentName}.`);
-
     } catch (err) {
       console.error("Error al pasar una carta:", err);
     }
-    
+
     setShowConfirmPassHandCard(false);
     setSelectedOpponentId(null);
   };
 
-
   const handleStealRevealedSecretClick = () => {
-    if (!selectedOpponentSecretData || !selectedOpponentSecretData.isRevealed) return;
+    if (!selectedOpponentSecretData || !selectedOpponentSecretData.isRevealed)
+      return;
     setShowConfirmStealRevealedSecret(true);
   };
 
@@ -888,16 +933,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const esJugableEvento = (cards) => {
-  if (!cards || cards.length !== 1) return false;
-  const type = cards[0].type;
-  console.log("el tipo de la carta es ", type);
-  // Asumo que 'SUSPICION' también se juega como un evento
-  return type === "Dead card folly" || type === "SUSPICION"; 
-};
+    if (!cards || cards.length !== 1) return false;
+    const type = cards[0].type;
+    console.log("el tipo de la carta es ", type);
+    // Asumo que 'SUSPICION' también se juega como un evento
+    return type === "Dead card folly" || type === "SUSPICION";
+  };
 
-  const handleJugarEvent = async () => {
-    
-  }
+  const handleJugarEvent = async () => {};
 
   return (
     <div className="mesa-page fullscreen">
@@ -1052,7 +1095,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   onSecretSelect={handleSelectMySecret}
                   selectedSecretIndex={selectedMySecretIndex}
                   revealedSecretIndexes={myRevealedSecretIndexes}
-
                   onJugarEvent={() => onJugarEvent(null)}
                   disableJugarEvent={state.disableJugarEvent}
                 />
@@ -1150,70 +1192,73 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               )}
 
               {/* Botón: Revelar Secreto de Rival (SI NO está revelado) */}
-              {selectedOpponentSecretData && !selectedOpponentSecretData.isRevealed && (
-                <button
-                  onClick={handleRevealOpponentSecret}
-                  style={{
-                    padding: "10px 18px",
-                    background: "linear-gradient(135deg, #1e88e5, #1565c0)", // Azul
-                    color: "white",
-                    border: "2px solid rgba(30, 136, 229, 0.5)",
-                    borderRadius: "10px",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
-                    transition: "all 0.2s",
-                    whiteSpace: "nowrap",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow =
-                      "0 6px 16px rgba(30, 136, 229, 0.6)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow =
-                      "0 4px 12px rgba(30, 136, 229, 0.4)";
-                  }}
-                >
-                  Revelar Secreto de{" "}
-                  {selectedOpponentSecretData.opponentName ?? "Rival"}
-                </button>
-              )}
+              {selectedOpponentSecretData &&
+                !selectedOpponentSecretData.isRevealed && (
+                  <button
+                    onClick={handleRevealOpponentSecret}
+                    style={{
+                      padding: "10px 18px",
+                      background: "linear-gradient(135deg, #1e88e5, #1565c0)", // Azul
+                      color: "white",
+                      border: "2px solid rgba(30, 136, 229, 0.5)",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
+                      transition: "all 0.2s",
+                      whiteSpace: "nowrap",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.boxShadow =
+                        "0 6px 16px rgba(30, 136, 229, 0.6)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow =
+                        "0 4px 12px rgba(30, 136, 229, 0.4)";
+                    }}
+                  >
+                    Revelar Secreto de{" "}
+                    {selectedOpponentSecretData.opponentName ?? "Rival"}
+                  </button>
+                )}
 
               {/* Botón: Robar Secreto de Rival (SI SÍ está revelado) */}
-              {selectedOpponentSecretData && selectedOpponentSecretData.isRevealed && (
-                <button
-                  onClick={handleStealRevealedSecretClick}
-                  style={{
-                    padding: "10px 18px",
-                    background: "linear-gradient(135deg, #380c61ff, #4e0a6dff)",
-                    color: "white",
-                    border: "2px solid rgba(67, 11, 99, 0.5)",
-                    borderRadius: "10px",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    boxShadow: "0 4px 12px rgba(112, 32, 158, 0.62)",
-                    transition: "all 0.2s",
-                    whiteSpace: "nowrap",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow =
-                      "0 6px 16px rgba(112, 32, 158, 0.8)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow =
-                      "0 4px 12px rgba(112, 32, 158, 0.62)";
-                  }}
-                >
-                  Robar Secreto de{" "}
-                  {selectedOpponentSecretData.opponentName ?? "Rival"}
-                </button>
-              )}
+              {selectedOpponentSecretData &&
+                selectedOpponentSecretData.isRevealed && (
+                  <button
+                    onClick={handleStealRevealedSecretClick}
+                    style={{
+                      padding: "10px 18px",
+                      background:
+                        "linear-gradient(135deg, #380c61ff, #4e0a6dff)",
+                      color: "white",
+                      border: "2px solid rgba(67, 11, 99, 0.5)",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(112, 32, 158, 0.62)",
+                      transition: "all 0.2s",
+                      whiteSpace: "nowrap",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.boxShadow =
+                        "0 6px 16px rgba(112, 32, 158, 0.8)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow =
+                        "0 4px 12px rgba(112, 32, 158, 0.62)";
+                    }}
+                  >
+                    Robar Secreto de{" "}
+                    {selectedOpponentSecretData.opponentName ?? "Rival"}
+                  </button>
+                )}
 
               {/* Botón: Pasar Carta (se queda igual) */}
               {selectedOpponentId && (
@@ -1234,11 +1279,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow = "0 6px 16px rgba(249, 168, 37, 0.6)";
+                    e.currentTarget.style.boxShadow =
+                      "0 6px 16px rgba(249, 168, 37, 0.6)";
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow = "0 4px 12px rgba(249, 168, 37, 0.4)";
+                    e.currentTarget.style.boxShadow =
+                      "0 4px 12px rgba(249, 168, 37, 0.4)";
                   }}
                 >
                   pasar una carta
@@ -1400,13 +1447,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               <div className="modal-content">
                 <h3>Jugar "Dead Card Folly"</h3>
                 <p>Elige la dirección para pasar las cartas:</p>
-                <button onClick={() => onJugarEvent({ direction: 'left' })}>
+                <button onClick={() => onJugarEvent({ direction: "left" })}>
                   Pasar a la Izquierda
                 </button>
-                <button onClick={() => onJugarEvent({ direction: 'right' })}>
+                <button onClick={() => onJugarEvent({ direction: "right" })}>
                   Pasar a la Derecha
                 </button>
-                <button onClick={cancelEvent}> {/* Usa la acción del hook */}
+                <button onClick={cancelEvent}>
+                  {" "}
+                  {/* Usa la acción del hook */}
                   Cancelar
                 </button>
               </div>
@@ -1766,18 +1815,35 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
                 }}
               >
-                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                <h3
+                  style={{
+                    margin: "0 0 16px 0",
+                    color: "#f0eade",
+                    fontSize: "1.5rem",
+                  }}
+                >
                   ¿Robar Secreto Revelado?
                 </h3>
-                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                <p
+                  style={{
+                    margin: "0 0 24px 0",
+                    lineHeight: 1.5,
+                    fontSize: "1.1rem",
+                  }}
+                >
                   ¿Estás seguro de que quieres robar el secreto{" "}
-                  <strong>"{selectedOpponentSecretData.type ?? 'Secret'}"</strong> de{" "}
+                  <strong>
+                    "{selectedOpponentSecretData.type ?? "Secret"}"
+                  </strong>{" "}
+                  de{" "}
                   <strong>
                     {selectedOpponentSecretData.opponentName ?? "este jugador"}
                   </strong>
                   ?
                 </p>
-                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                <div
+                  style={{ display: "flex", gap: 16, justifyContent: "center" }}
+                >
                   <button
                     onClick={handleConfirmStealSecret}
                     style={{
@@ -1791,8 +1857,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#6a0997ff")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#9012afff")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#6a0997ff")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#9012afff")
+                    }
                   >
                     Sí, robar secreto
                   </button>
@@ -1809,8 +1879,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#5a6268")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#6c757d")
+                    }
                   >
                     Cancelar
                   </button>
@@ -1846,17 +1920,33 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
                 }}
               >
-                <h3 style={{ margin: "0 0 16px 0", color: "#f0eade", fontSize: "1.5rem" }}>
+                <h3
+                  style={{
+                    margin: "0 0 16px 0",
+                    color: "#f0eade",
+                    fontSize: "1.5rem",
+                  }}
+                >
                   ¿Pasar Carta al rival?
                 </h3>
-                <p style={{ margin: "0 0 24px 0", lineHeight: 1.5, fontSize: "1.1rem" }}>
+                <p
+                  style={{
+                    margin: "0 0 24px 0",
+                    lineHeight: 1.5,
+                    fontSize: "1.1rem",
+                  }}
+                >
                   ¿Estás seguro de que quieres pasar una carta a la mano de{" "}
                   <strong>
-                    {opponents.find((p) => String(p.id) === String(selectedOpponentId))?.name ?? "este jugador"}
+                    {opponents.find(
+                      (p) => String(p.id) === String(selectedOpponentId)
+                    )?.name ?? "este jugador"}
                   </strong>
                   ?
                 </p>
-                <div style={{ display: "flex", gap: 16, justifyContent: "center" }}>
+                <div
+                  style={{ display: "flex", gap: 16, justifyContent: "center" }}
+                >
                   <button
                     onClick={handleConfirmPassHandCard}
                     style={{
@@ -1870,8 +1960,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#e65100")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#f57f17")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#e65100")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#f57f17")
+                    }
                   >
                     Sí, pasar carta
                   </button>
@@ -1888,8 +1982,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                       fontSize: "1rem",
                       transition: "all 0.2s",
                     }}
-                    onMouseEnter={(e) => (e.currentTarget.style.background = "#5a6268")}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = "#6c757d")}
+                    onMouseEnter={(e) =>
+                      (e.currentTarget.style.background = "#5a6268")
+                    }
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background = "#6c757d")
+                    }
                   >
                     Cancelar
                   </button>
@@ -1898,6 +1996,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
+          {state.showDiscardModal && (
+            <DiscardModal
+              gameId={gameId}
+              playerId={playerId}
+              n={5}
+              pickMode={true}
+              onClose={() => actions.setShowDiscardModal(false)}
+              onPick={actions.handlePickDiscardCard}
+            />
+          )}
         </div>
       </div>
 

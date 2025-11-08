@@ -25,7 +25,7 @@ async function makeRequest(endpoint, options = {}) {
     if (!endpoint.includes('/start-game/')) {
       console.log("🌐 Haciendo petición a:", url);
     }
-    
+
     const response = await fetch(url, finalOptions);
 
     if (!response.ok) {
@@ -45,7 +45,7 @@ async function makeRequest(endpoint, options = {}) {
           console.error("❌ Error texto del servidor:", textError);
           errorMessage = textError || errorMessage;
         }
-      } catch {}
+      } catch { }
       throw new ApiError(errorMessage, response.status, errorData);
     }
 
@@ -87,16 +87,16 @@ export const gameService = {
     console.log("🚀 Enviando datos para iniciar partida:");
     console.log("  - game_id:", game_id);
     console.log("  - host_id:", host_id, "tipo:", typeof host_id);
-    
+
     const bodyData = { host_id: Number(host_id) };
     console.log("📦 Body que se enviará:", bodyData);
-    
+
     try {
       const response = await makeRequest(`/game/start-game/${game_id}`, {
         method: 'POST',
         body: bodyData,
       });
-      
+
       console.log("✅ Respuesta del servidor:", response);
       return response;
     } catch (error) {
@@ -104,19 +104,19 @@ export const gameService = {
       const errorMessage = error?.message || "";
       const errorDetail = error?.data?.detail || "";
       const errorStatus = error?.status;
-      
+
       console.log("🔍 Verificando tipo de error:");
       console.log("  - message:", errorMessage);
       console.log("  - detail:", errorDetail);
       console.log("  - status:", errorStatus);
-      
-      const isGameAlreadyStarted = 
+
+      const isGameAlreadyStarted =
         errorMessage.toLowerCase().includes("ya ha comenzado") ||
         errorDetail.toLowerCase().includes("ya ha comenzado") ||
         errorMessage.includes("La partida ya ha comenzado") ||
         errorDetail.includes("La partida ya ha comenzado") ||
         (errorStatus === 400 && errorDetail.toLowerCase().includes("comenzado"));
-      
+
       if (isGameAlreadyStarted) {
         console.log("✅ Partida ya iniciada (manejado silenciosamente en apiService)");
         // Crear un error especial que identifique esta situación
@@ -126,7 +126,7 @@ export const gameService = {
         gameStartedError.originalMessage = error.message;
         throw gameStartedError;
       }
-      
+
       // Solo mostrar errores para casos reales
       console.error("❌ Error completo:", error);
       console.error("❌ Error message:", error.message);
@@ -136,8 +136,8 @@ export const gameService = {
     }
   },
 
-  async finishGame ({gameId, playerId}) {
-    const response  = await makeRequest(`/game/${gameId}/finish-game`, {
+  async finishGame({ gameId, playerId }) {
+    const response = await makeRequest(`/game/${gameId}/finish-game`, {
       method: 'POST',
       body: {
         playerId: Number(playerId)
@@ -147,7 +147,7 @@ export const gameService = {
     return response;
   },
 
-async quitGame ({gameId, playerId}) {
+  async quitGame({ gameId, playerId }) {
     const urlConQuery = `/game/${gameId}/leave?player_id=${Number(playerId)}`;
     const response = await makeRequest(urlConQuery, {
       method: 'POST',
@@ -157,7 +157,7 @@ async quitGame ({gameId, playerId}) {
     return response;
   },
 
-  async cancelGame ({gameId, playerId}) {
+  async cancelGame({ gameId, playerId }) {
     const endpointPath = API_CONFIG.ENDPOINTS.GAME.FINISH_OWNER(gameId);
     const urlConQuery = `${endpointPath}?host_id=${Number(playerId)}`;
 
@@ -172,9 +172,9 @@ async quitGame ({gameId, playerId}) {
   async endTurn({ gameId, playerId }) {
     return makeRequest('/game/end-turn', {
       method: "POST",
-      body: { 
-        game_id: String(gameId), 
-        player_id: Number(playerId) 
+      body: {
+        game_id: String(gameId),
+        player_id: Number(playerId)
       }
     });
   },
@@ -184,10 +184,10 @@ async quitGame ({gameId, playerId}) {
   },
 
   async playSet({ game_id, player_id, card_ids, target_set_index = null }) {
-  return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
-    method: "POST",
-    body: { player_id, card_ids, target_set_index },
-  });
+    return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
+      method: "POST",
+      body: { player_id, card_ids, target_set_index },
+    });
   },
 
   async stealSet({ game_id, player_id, target_player_id, set_index }) {
@@ -197,7 +197,7 @@ async quitGame ({gameId, playerId}) {
     });
   },
 
-    async getSets({ gameId, playerId }) {
+  async getSets({ gameId, playerId }) {
     const res = await fetch(`${API_CONFIG.BASE_URL}${API_CONFIG.ENDPOINTS.GAME.SETS(gameId)}`, {
       headers: { "X-Player-Id": playerId != null ? String(playerId) : "" },
     });
@@ -209,7 +209,7 @@ async quitGame ({gameId, playerId}) {
     return data; // arreglo de sets
   },
 
-  async AddCartToSet ({ game_id, player_id, card_ids, target_set_index }) {
+  async AddCartToSet({ game_id, player_id, card_ids, target_set_index }) {
     const isAriadne = Array.isArray(card_ids) && card_ids.length === 1 && card_ids[0] === "Ariadne Oliver";
     console.log("soy Ariadne", isAriadne);
     if (!isAriadne) {
@@ -247,7 +247,7 @@ async quitGame ({gameId, playerId}) {
     };
 
     console.log("Enviando body para evento:", bodyData);
-    
+
     return makeRequest(path, {
       method: 'POST',
       body: bodyData
@@ -301,6 +301,7 @@ export const cardService = {
       signal,
     });
   },
+  // Eliminado: takeDiscardCard. Ya no se usa para Look into the ashes.
 };
 
 const apiService = { game: gameService, hand: handService, cards: cardService };
