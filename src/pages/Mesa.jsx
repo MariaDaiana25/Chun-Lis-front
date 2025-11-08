@@ -15,6 +15,7 @@ import SecretRevealNotification from "../components/mesa/SecretRevealNotificatio
 import RoleInfo from "../components/mesa/RoleInfo.jsx";
 import RoleReveal from "../components/mesa/RoleReveal.jsx";
 import secretService from "../services/secretService.js";
+import { gameService, handService } from "../services/apiService.js";
 import Card from "../components/Card.jsx";
 import WSService from "../services/WSService.js";
 import DiscardModal from "../components/mesa/DiscardModal.jsx";
@@ -84,6 +85,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setDraftCards,
     loadAllPlayersSecrets,
     loadSecrets,
+    loadCards,
     onJugarEvent, // <--- ¡Asegúrate de que esta línea exista!
     cancelEvent,
   } = actions;
@@ -246,7 +248,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     // Escuchar evento de secreto revelado
     const handleSecretRevealed = (data) => {
       // Si el secreto revelado pertenece al jugador actual, actualizar myRevealedSecretIndexes
-      if (String(data.player_id) === String(playerId)) {
+      // Usar target_player_id que es quien tiene el secreto revelado
+      if (String(data.target_player_id) === String(playerId)) {
         setMyRevealedSecretIndexes((prev) => {
           if (data.secret_index !== null && data.secret_index !== undefined) {
             if (!prev.includes(data.secret_index)) {
@@ -263,8 +266,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       // Actualizar la lista de jugadores para reflejar el cambio
       setPlayersList((prevList) => {
         return prevList.map((p) => {
-          if (String(p.id) === String(data.player_id)) {
-            // Actualizar el jugador que reveló el secreto
+          if (String(p.id) === String(data.target_player_id)) {
+            // Actualizar el jugador cuyo secreto fue revelado
             const updatedPlayer = { ...p };
 
             // Asegurar que existe el array de secrets
@@ -337,7 +340,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
       // Mostrar notificación visual con animación
       setRevealNotification({
-        playerName: data.player_name,
+        playerName: data.revealer_name || data.player_name, // Backend envía revealer_name
         secret: data.secret,
         isAccomplice: isAccomplice,
       });
@@ -502,12 +505,72 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
   }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
 
-  /* const toggle = (uid) =>
+  const toggle = (uid) =>
     setSelected((prev) =>
       prev.includes(uid) ? prev.filter((x) => x !== uid) : [...prev, uid]
-    ); */
+    );
 
   const needToFull = Math.max(0, HAND_TARGET - myHand.length);
+  
+  // ============================================
+  // 🎯 FLUJO POIROT/MISS MARPLE
+  // ============================================
+  
+  // Estado para guardar el secreto a revelar después de jugar el set
+  const [secretToRevealAfterSet, setSecretToRevealAfterSet] = useState(null);
+
+  // Detectar si las cartas seleccionadas son Poirot o Miss Marple
+  const selectedCardsTypes = useMemo(() => {
+    return selected
+      .map((uid) => myHand.find((c) => c.id === uid))
+      .filter((c) => c?.fromServer)
+      .map((c) => c.t);
+  }, [selected, myHand]);
+
+  const isPoirotOrMissMarpleSet = useMemo(() => {
+    const cardTypes = selectedCardsTypes;
+    
+    // Necesitamos al menos 2 cartas para hacer un set
+    if (cardTypes.length < 2) return false;
+    
+    // Contar comodines (Harley Quin Wildcard)
+    const wildcards = cardTypes.filter(card => card === "Harley Quin Wildcard");
+    const wildcardCount = wildcards.length;
+    
+    // Obtener las cartas que no son comodines
+    const nonWildcards = cardTypes.filter(card => card !== "Harley Quin Wildcard");
+    
+    // Si todas son comodines, no es un set válido de Poirot/Miss Marple
+    if (nonWildcards.length === 0) return false;
+    
+    // Verificar que las cartas no-comodín sean todas iguales
+    const firstNonWildcard = nonWildcards[0];
+    const allSameType = nonWildcards.every(card => card === firstNonWildcard);
+    
+    // Debe ser Poirot o Miss Marple
+    const isPoirotOrMarple = firstNonWildcard === "Hercule Poirot" || firstNonWildcard === "Miss Marple";
+    
+    // Validar combinaciones posibles:
+    // - 3 iguales (3 Poirot o 3 Miss Marple)
+    // - 2 iguales + 1 comodín
+    // - 1 carta + 2 comodines
+    const totalCards = cardTypes.length;
+    const validCombination = (
+      (totalCards === 3 && wildcardCount === 0 && allSameType) || // 3 iguales
+      (totalCards === 3 && wildcardCount === 1 && allSameType) || // 2 + 1 comodín
+      (totalCards === 3 && wildcardCount === 2 && allSameType)    // 1 + 2 comodines
+    );
+    
+    return allSameType && isPoirotOrMarple && validCombination;
+  }, [selectedCardsTypes]);
+
+  // Limpiar el secreto guardado si cambian las cartas y ya no es un set de Poirot/Miss Marple
+  useEffect(() => {
+    if (!isPoirotOrMissMarpleSet && secretToRevealAfterSet) {
+      console.log("🧹 Limpiando secreto guardado (ya no es un set de Poirot/Miss Marple)");
+      setSecretToRevealAfterSet(null);
+    }
+  }, [isPoirotOrMissMarpleSet, secretToRevealAfterSet]);
   const disableDraw = finished;
   const disableDiscard = finished;
   const disableEndTurn = !isMyTurn || finished;
@@ -520,21 +583,96 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     );
   };
 
-  const handleJugarSet = () => {
+  const handleJugarSet = async () => {
     const serverIds = selected
       .map((uid) => myHand.find((c) => c.id === uid))
       .filter((c) => c?.fromServer)
       .map((c) => String(c.serverId));
-    onJugarSet(serverIds);
+    
+    // Si es un set de Poirot/Miss Marple y hay un secreto seleccionado,
+    // enviar los datos del efecto al backend
+    if (isPoirotOrMissMarpleSet && secretToRevealAfterSet) {
+      console.log("🎯 Jugando set con efecto de revelación:", secretToRevealAfterSet);
+      
+      const { opponentId, index } = secretToRevealAfterSet;
+      
+      // Asegurarse de que sean números
+      const targetPlayerId = Number(opponentId);
+      const targetSecretIndex = Number(index);
+      
+      console.log("📤 Enviando al backend:", {
+        effect_target_player_id: targetPlayerId,
+        effect_secret_index: targetSecretIndex,
+        tipos: {
+          targetPlayerId: typeof targetPlayerId,
+          targetSecretIndex: typeof targetSecretIndex
+        }
+      });
+      
+      try {
+        // Llamar al servicio con los parámetros del efecto
+        const response = await gameService.playSet({
+          game_id: gameId,
+          player_id: playerId,
+          card_ids: serverIds,
+          effect_target_player_id: targetPlayerId,
+          effect_secret_index: targetSecretIndex,
+        });
+        
+        console.log("✅ Set jugado y secreto revelado por el backend:", response);
+        
+        // Recargar la mano del jugador (esto limpia las cartas jugadas)
+        await loadCards();
+        
+        // Limpiar estados de secreto
+        setSecretToRevealAfterSet(null);
+        setSelectedOpponentSecret(null);
+        
+        // Refrescar sets jugados
+        await refreshPlayedSets();
+        
+      } catch (err) {
+        console.error("❌ Error al jugar set con efecto:", err);
+        alert(err?.message || "Error al jugar set con efecto.");
+      }
+    } else {
+      // Jugar set normal sin efecto
+      await onJugarSet(serverIds);
+    }
   };
 
   const handleConfirmAddCard = async (targetSet, card) => {
     try {
       console.log("Agregando carta", card, "al set", targetSet.id);
+      
+      // Verificar si la carta es Poirot o Miss Marple
+      const isDetectiveCard = card.t === "Hercule Poirot" || card.t === "Miss Marple";
+      
+      if (isDetectiveCard && !secretToRevealAfterSet) {
+        // Si es un detective y no hay secreto seleccionado, mostrar mensaje
+        alert("⚠️ Debes seleccionar un secreto de un rival antes de agregar esta carta");
+        return;
+      }
+      
+      // Preparar parámetros del efecto si es detective
+      const effectParams = isDetectiveCard && secretToRevealAfterSet ? {
+        effect_target_player_id: Number(secretToRevealAfterSet.opponentId),
+        effect_secret_index: Number(secretToRevealAfterSet.index)
+      } : {};
+      
       await onAddCardSet({
         setId: targetSet.id,
         cardId: card.t,
+        ...effectParams
       });
+      
+      // Limpiar estados si se usó efecto
+      if (isDetectiveCard && secretToRevealAfterSet) {
+        setSecretToRevealAfterSet(null);
+        setSelectedOpponentSecret(null);
+        await loadCards();
+      }
+      
       setSetToAddCard(null);
     } catch (err) {
       console.error("Error al agregar carta:", err);
@@ -542,6 +680,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const [setToAddCard, setSetToAddCard] = useState(null);
+  
+  // Detectar si el modal de "agregar carta" está abierto con cartas detectivescas disponibles
+  const hasDetectiveCardToAdd = useMemo(() => {
+    if (!setToAddCard) return false;
+    return myHand.some(card => card.t === "Hercule Poirot" || card.t === "Miss Marple");
+  }, [setToAddCard, myHand]);
 
   const handleAddCardClick = (targetSet) => {
     setSetToAddCard(targetSet);
@@ -584,8 +728,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         String(prev.opponentId) === String(opponentId) &&
         prev.index === index
       ) {
+        // Si se deselecciona, limpiar también el secreto a revelar
+        setSecretToRevealAfterSet(null);
         return null;
       }
+      
+      // Si es un set de Poirot o Miss Marple, guardar el secreto para revelarlo después del set
+      if (isPoirotOrMissMarpleSet && selected.length > 0) {
+        setSecretToRevealAfterSet({ opponentId, index });
+        console.log("🎯 Secreto guardado para revelar después de jugar el set");
+      }
+      
       return { opponentId, index };
     });
   };
@@ -1076,7 +1229,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 <PlayerHand
                   hand={myHand}
                   selectedIds={selected}
-                  onToggle={actions.toggleSelected}
+                  onToggle={toggle}
                   secrets={mySecrets}
                   showOwnSecrets={true}
                   onDescartar={handleDescartar}
@@ -1097,6 +1250,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   revealedSecretIndexes={myRevealedSecretIndexes}
                   onJugarEvent={() => onJugarEvent(null)}
                   disableJugarEvent={state.disableJugarEvent}
+                  disableJugarSet={isPoirotOrMissMarpleSet && !secretToRevealAfterSet}
+                  hasSecretToReveal={secretToRevealAfterSet !== null}
+                  playSetButtonText={
+                    secretToRevealAfterSet !== null 
+                      ? "Jugar Set y Revelar Secreto" 
+                      : "Jugar Set"
+                  }
                 />
               </div>
             </section>
@@ -1141,6 +1301,56 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   accompliceInfo={accompliceInfo}
                 />
               ))}
+            </div>
+          )}
+
+          {/* Mensaje de ayuda para Poirot/Miss Marple */}
+          {isPoirotOrMissMarpleSet && selected.length > 0 && !secretToRevealAfterSet && (
+            <div
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                background: "rgba(233, 30, 99, 0.95)",
+                color: "white",
+                padding: "20px 30px",
+                borderRadius: "12px",
+                fontSize: "18px",
+                fontWeight: "bold",
+                textAlign: "center",
+                boxShadow: "0 8px 24px rgba(233, 30, 99, 0.6)",
+                zIndex: 1500,
+                border: "3px solid rgba(255, 255, 255, 0.3)",
+                animation: "pulse 2s infinite",
+              }}
+            >
+              🔍 Selecciona un secreto de un rival para revelar
+            </div>
+          )}
+          
+          {/* Mensaje de ayuda para agregar carta detective a set */}
+          {hasDetectiveCardToAdd && !secretToRevealAfterSet && (
+            <div
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                background: "rgba(233, 30, 99, 0.95)",
+                color: "white",
+                padding: "20px 30px",
+                borderRadius: "12px",
+                fontSize: "18px",
+                fontWeight: "bold",
+                textAlign: "center",
+                boxShadow: "0 8px 24px rgba(233, 30, 99, 0.6)",
+                zIndex: 1501,
+                border: "3px solid rgba(255, 255, 255, 0.3)",
+                animation: "pulse 2s infinite",
+              }}
+            >
+              🔍 Selecciona un secreto de un rival antes de agregar Poirot/Miss Marple
             </div>
           )}
 
@@ -1192,8 +1402,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               )}
 
               {/* Botón: Revelar Secreto de Rival (SI NO está revelado) */}
+              {/* Solo mostrar si NO es un set de Poirot/Miss Marple con cartas seleccionadas */}
               {selectedOpponentSecretData &&
-                !selectedOpponentSecretData.isRevealed && (
+                !selectedOpponentSecretData.isRevealed && 
+                !isPoirotOrMissMarpleSet && (
                   <button
                     onClick={handleRevealOpponentSecret}
                     style={{

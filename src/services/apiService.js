@@ -183,10 +183,10 @@ export const gameService = {
     return makeRequest(`/game/${gameId}/turns`, { method: 'GET' });
   },
 
-  async playSet({ game_id, player_id, card_ids, target_set_index = null }) {
+  async playSet({ game_id, player_id, card_ids, target_set_index = null, effect_target_player_id = null, effect_secret_index = null }) {
     return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
       method: "POST",
-      body: { player_id, card_ids, target_set_index },
+      body: { player_id, card_ids, target_set_index, effect_target_player_id, effect_secret_index },
     });
   },
 

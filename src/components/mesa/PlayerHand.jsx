@@ -34,6 +34,10 @@ export default function PlayerHand({
   selectedSecretIndex = null,
   // Array de índices de secretos revelados
   revealedSecretIndexes = [],
+  
+  // Props para el botón de jugar set con revelación de secreto
+  hasSecretToReveal = false,
+  playSetButtonText = "Jugar Set",
 }) {
   // Función auxiliar para elegir imagen del secreto
   const pickSecretImg = (secret) => {
@@ -158,9 +162,15 @@ export default function PlayerHand({
         <button
           onClick={onJugarSet}
           disabled={disableJugarSet || selectedIds.length === 0}
-          title="Jugar un set de cartas de detective"
+          title={hasSecretToReveal ? "Jugar set y revelar secreto del rival" : "Jugar un set de cartas de detective"}
+          style={{
+            background: hasSecretToReveal 
+              ? "linear-gradient(135deg, #e91e63, #c2185b)" 
+              : undefined,
+            fontWeight: hasSecretToReveal ? "bold" : undefined,
+          }}
         >
-          Jugar Set
+          {playSetButtonText}
         </button>
 
         <button 
