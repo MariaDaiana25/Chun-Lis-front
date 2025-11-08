@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+// Estado para forzar actualización de la pila de descarte
+// (debe ir dentro del hook, no aquí)
 import { handService, cardService, gameService } from "../services/apiService.js";
 import API_CONFIG from "../config/api.js";
 
@@ -7,6 +9,8 @@ const POLL_MS = 2500;
 const AUTO_FILL_ON_ENTER = true;
 
 export function useMesaGame({ gameId, playerId }) {
+  // Estado para forzar actualización de la pila de descarte
+  const [discardVersion, setDiscardVersion] = useState(0);
   // --- Estado principal ---
   const [myHand, setMyHand] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -895,6 +899,31 @@ export function useMesaGame({ gameId, playerId }) {
       return;
     }
 
+    // Early train to paddington: efecto especial
+    if (card.t === "Early train to Paddington") {
+      setLoading(true);
+      setError("");
+      setEventToPlay(null);
+      try {
+        const response = await gameService.playEventCard({
+          gameId: gameId,
+          playerId: playerId,
+          cardName: card.t,
+          extraData: {}
+        });
+        await loadCards();
+        await refreshDecksCount();
+        await refreshPlayedSets();
+        setSelected([]);
+        setDiscardVersion(v => v + 1); // Forzar actualización de la pila de descarte
+      } catch (error) {
+        setError(error.message || "Error al jugar la carta.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     setLoading(true);
     setError("");
     setEventToPlay(null);
@@ -959,7 +988,11 @@ export function useMesaGame({ gameId, playerId }) {
       }
       await ensureGameStarted();
       const count = await loadCards();
-      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) await autoReponer(count);
+      // No auto-reponer si la última carta jugada fue 'Early train to Paddington'
+      const lastEvent = eventToPlay?.t || selectedCard?.t;
+      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET && lastEvent !== "Early train to Paddington") {
+        await autoReponer(count);
+      }
       await refreshTurnInfo();
       await refreshDecksCount();
       await loadDraftCards();
@@ -1038,6 +1071,7 @@ export function useMesaGame({ gameId, playerId }) {
   // ===============================
   return {
     state: {
+      discardVersion,
       myHand,
       selected,
       //setSelected,
