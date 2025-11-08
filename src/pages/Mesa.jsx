@@ -339,7 +339,48 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           data.secret === "You're the Accomplice!" ||
           data.secret === "You're the Accomplice!!");
 
-      // Mostrar notificación visual con animación
+      // Detectar si es el asesino
+      const isMurderer = data.secret === "You're the Murderer!!";
+
+      // Si es el asesino, manejar como revelación de asesino
+      if (isMurderer) {
+        console.log("🔴 DETECTADO ASESINO EN secret_revealed - Manejando como murderer_revealed");
+        
+        setMurdererRevealed(true);
+        setMurdererName(data.revealer_name || data.player_name);
+
+        // Mostrar notificación especial de asesino
+        setRevealNotification({
+          playerName: data.revealer_name || data.player_name,
+          secret: "You're the Murderer!!",
+          isMurderer: true,
+        });
+
+        // Esperar 5 segundos para que se vea la animación, luego llamar al endpoint de finalización
+        setTimeout(async () => {
+          try {
+            console.log("🔴 LLAMANDO A FINISH-GAME (desde secret_revealed)");
+            const baseUrl =
+              import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+            await fetch(
+              `${baseUrl}/game/${gameId}/finish-game`,
+              {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "X-Player-Id": String(playerId),
+                },
+              }
+            );
+          } catch (error) {
+            console.error("🔴 ERROR EN FINISH-GAME:", error);
+          }
+        }, 5000);
+        
+        return; // No mostrar la notificación genérica
+      }
+
+      // Mostrar notificación visual con animación para secretos normales
       setRevealNotification({
         playerName: data.revealer_name || data.player_name, // Backend envía revealer_name
         secret: data.secret,
@@ -349,6 +390,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de asesino revelado
     const handleMurdererRevealed = async (data) => {
+      console.log("🔴 EVENTO MURDERER_REVEALED RECIBIDO:", data);
       setMurdererRevealed(true);
       setMurdererName(data.player_name);
 
@@ -411,6 +453,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       });
 
       // Mostrar notificación especial
+      console.log("🔴 MOSTRANDO NOTIFICACIÓN DE ASESINO");
       setRevealNotification({
         playerName: data.player_name,
         secret: "You're the Murderer!!",
@@ -420,6 +463,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       // Esperar 5 segundos para que se vea la animación, luego llamar al endpoint de finalización
       setTimeout(async () => {
         try {
+          console.log("🔴 LLAMANDO A FINISH-GAME");
           const baseUrl =
             import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
           const response = await fetch(
@@ -435,7 +479,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
           // El evento game_finished llegará por WebSocket
         } catch (error) {
-          // Silently fail
+          console.error("🔴 ERROR EN FINISH-GAME:", error);
         }
       }, 5000);
     };
@@ -480,8 +524,55 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       loadSecrets();
     };
 
+    // Escuchar evento de desgracia social
+    const handleSocialDisgrace = async (data) => {
+      console.log("🎭 Desgracia social detectada:", data);
+      
+      // Actualizar el jugador en la lista
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (p.name === data.player_name || String(p.id) === String(data.player_id)) {
+            return { ...p, is_in_social_disgrace: true };
+          }
+          return p;
+        });
+      });
+      
+      // Mostrar notificación visual
+      setRevealNotification({
+        playerName: data.player_name,
+        secret: "Social Disgrace",
+        isSocialDisgrace: true,
+      });
+
+      // Esperar 5 segundos para mostrar la animación antes de verificar victoria
+      // El backend verificará automáticamente si todos excepto el asesino están en desgracia
+      setTimeout(async () => {
+        try {
+          const baseUrl =
+            import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          
+          // Llamar al endpoint finish-game para que el backend verifique las condiciones
+          await fetch(
+            `${baseUrl}/game/${gameId}/finish-game`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "X-Player-Id": String(playerId),
+              },
+            }
+          );
+          // Si hay victoria, el evento game_finished llegará por WebSocket
+        } catch (error) {
+          console.error("Error verificando condición de victoria:", error);
+        }
+      }, 5000);
+    };
+
     WSService.on("secret_revealed", handleSecretRevealed);
     WSService.on("murderer_revealed", handleMurdererRevealed);
+    WSService.on("social_disgrace", handleSocialDisgrace);
     WSService.on("game_finished", handleGameFinished);
     WSService.on("draft_updated", handleDraftUpdated);
     WSService.on("set_played", handleSetUpdated);
@@ -495,6 +586,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     return () => {
       WSService.off("secret_revealed", handleSecretRevealed);
       WSService.off("murderer_revealed", handleMurdererRevealed);
+      WSService.off("social_disgrace", handleSocialDisgrace);
       WSService.off("game_finished", handleGameFinished);
       WSService.off("draft_updated", handleDraftUpdated);
       WSService.off("set_played", handleSetUpdated);
@@ -908,7 +1000,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const opponent = opponents.find((p) => String(p.id) === String(opponentId));
 
     console.log(
-      "Revelando secreto del rival:",
+      "🔍 Revelando secreto del rival:",
       opponent?.name,
       "índice:",
       index
@@ -921,33 +1013,42 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         player_id: opponentId,
         secret_index: index,
       });
-      console.log("Respuesta revelar rival:", resp);
+      console.log("✅ Respuesta revelar rival:", resp);
 
-      // Actualización optimista si ya tenemos un array de secretos en el jugador
-      setPlayersList((prev) => {
-        try {
-          return prev.map((p) => {
-            if (String(p.id) !== String(opponentId)) return p;
-            const secretsArr = Array.isArray(p.secrets) ? [...p.secrets] : null;
-            if (!secretsArr) return p; // si no existe, esperamos al próximo polling
-            secretsArr[index] = {
-              ...(typeof secretsArr[index] === "object" &&
-              secretsArr[index] !== null
-                ? secretsArr[index]
-                : {}),
-              type: resp?.revealed_secret ?? "revealed",
-              revealed: true,
-              visible: true,
-              status: "revealed",
-            };
-            return { ...p, secrets: secretsArr };
-          });
-        } catch {
-          return prev;
-        }
-      });
+      // SI NO es el asesino, hacer actualización optimista
+      // Si ES el asesino, el evento WebSocket "murderer_revealed" lo manejará
+      const revealedSecret = resp?.revealed_secret;
+      const isMurderer = revealedSecret === "You're the Murderer!!";
+      
+      if (!isMurderer) {
+        // Actualización optimista solo para secretos normales
+        setPlayersList((prev) => {
+          try {
+            return prev.map((p) => {
+              if (String(p.id) !== String(opponentId)) return p;
+              const secretsArr = Array.isArray(p.secrets) ? [...p.secrets] : null;
+              if (!secretsArr) return p; // si no existe, esperamos al próximo polling
+              secretsArr[index] = {
+                ...(typeof secretsArr[index] === "object" &&
+                secretsArr[index] !== null
+                  ? secretsArr[index]
+                  : {}),
+                type: revealedSecret ?? "revealed",
+                revealed: true,
+                visible: true,
+                status: "revealed",
+              };
+              return { ...p, secrets: secretsArr };
+            });
+          } catch {
+            return prev;
+          }
+        });
+      } else {
+        console.log("🔴 ES EL ASESINO - Esperando evento WebSocket murderer_revealed");
+      }
     } catch (err) {
-      console.error("Error al revelar secreto del rival:", err);
+      console.error("❌ Error al revelar secreto del rival:", err);
     }
 
     setShowConfirmRevealOpponentSecret(false);
@@ -2322,6 +2423,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           secret={revealNotification.secret}
           isMurderer={revealNotification.isMurderer}
           isAccomplice={revealNotification.isAccomplice}
+          isSocialDisgrace={revealNotification.isSocialDisgrace}
           onComplete={() => setRevealNotification(null)}
         />
       )}
