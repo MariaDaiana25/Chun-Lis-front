@@ -159,17 +159,25 @@ export const secretService = {
    * @param {string} data.game_id - ID de la partida
    * @param {number} data.player_id - ID del jugador que realiza la selección
    * @param {number} data.target_id - ID del jugador objetivo
+   * @param {number[]} data.detective_cards - IDs de las cartas del set detective (opcional)
    * @returns {Promise<Object>} Respuesta del servidor
    */
-  async selectTarget({ game_id, player_id, target_id }) {
-    console.log(' Seleccionando jugador objetivo:', { game_id, player_id, target_id });
+  async selectTarget({ game_id, player_id, target_id, detective_card_ids = null }) {
+    console.log(' Seleccionando jugador objetivo:', { game_id, player_id, target_id, detective_card_ids });
+    const body = {
+      game_id: String(game_id),
+      player_id: Number(player_id),
+      target_id: Number(target_id)
+    };
+    
+    // Solo agregar detective_card_ids si se proporciona
+    if (detective_card_ids && detective_card_ids.length > 0) {
+      body.detective_card_ids = detective_card_ids;
+    }
+    
     return makeRequest(`/game/${game_id}/action/select-player`, {
       method: 'POST',
-      body: {
-        game_id: String(game_id),
-        player_id: Number(player_id),
-        target_id: Number(target_id)
-      },
+      body,
       headers: {
         'X-Player-Id': String(player_id)
       }
