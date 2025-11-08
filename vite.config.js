@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
-    setupFiles: "./src/tests/setupTests.js",
+    setupFiles: "./src/setupTests.js",
     globals: true,
     css: true,
     // ⬇️ AGREGAR ESTA SECCIÓN

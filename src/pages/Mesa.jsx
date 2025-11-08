@@ -72,6 +72,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     murdererInfo,
     accompliceInfo,
     allPlayersSecrets,
+    discardVersion,
   } = state;
 
   const {
@@ -548,7 +549,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   const goToGameList = () => navigate("/listarpartida");
-  const [discardVersion, setDiscardVersion] = useState(0);
 
   // Oponentes calculados a partir de playersList (excluye al jugador actual)
   const opponents = useMemo(() => {
