@@ -1784,7 +1784,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   // Selección de jugador oponente (para pedirle que revele un secreto)
-  const [selectedOpponentId, setSelectedOpponentId] = useState(null);
+  // IMPORTANTE: Usar el estado del hook, no crear uno local
+  const selectedOpponentId = state.selectedOpponentId;
+  const setSelectedOpponentId = actions.setSelectedOpponentId;
+  
   const [showConfirmRevealRequest, setShowConfirmRevealRequest] =
     useState(false);
   // Nuevos estados para las acciones de jugador

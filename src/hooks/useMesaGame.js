@@ -1021,6 +1021,7 @@ function showCardPickerModal(hand = []) {
     // IMPORTANTE: Revisa que los nombres aquí sean EXACTOS
     const eventNames = [
       "Card Trade",
+      "Card trade", // Variante con minúscula para compatibilidad
       "Another victim",
       "Look into the ashes",
       "Dead card folly",
@@ -1059,7 +1060,7 @@ function showCardPickerModal(hand = []) {
     console.log("Nombre de la carta:", cardName);
 
     // Lógica para cartas que necesitan un oponente
-    if (cardName === "Card Trade" || cardName === "Another Victim") {
+    if (cardName === "Card Trade" || cardName === "Card trade" || cardName === "Another Victim") {
       console.log(`Es '${cardName}', necesita oponente.`);
       console.log("Valor de selectedOpponentId:", selectedOpponentId);
       
