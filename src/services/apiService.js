@@ -183,10 +183,10 @@ export const gameService = {
     return makeRequest(`/game/${gameId}/turns`, { method: 'GET' });
   },
 
-  async playSet({ game_id, player_id, card_ids, target_set_index = null }) {
+  async playSet({ game_id, player_id, card_ids, target_set_index = null, effect_target_player_id = null, effect_secret_index = null }) {
     return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
       method: "POST",
-      body: { player_id, card_ids, target_set_index },
+      body: { player_id, card_ids, target_set_index, effect_target_player_id, effect_secret_index },
     });
   },
 
@@ -209,27 +209,34 @@ export const gameService = {
     return data; // arreglo de sets
   },
 
-  async AddCartToSet({ game_id, player_id, card_ids, target_set_index }) {
+  async AddCartToSet({ game_id, player_id, card_ids, target_set_index, effect_target_player_id, effect_secret_index }) {
     const isAriadne = Array.isArray(card_ids) && card_ids.length === 1 && card_ids[0] === "Ariadne Oliver";
-    console.log("soy Ariadne", isAriadne);
+    
+    // Preparar el body con los campos opcionales de efecto
+    const body = {
+      player_id,
+      card_ids,
+      target_set_index,
+    };
+    
+    // Agregar parámetros de efecto si están presentes
+    if (effect_target_player_id !== undefined && effect_target_player_id !== null) {
+      body.effect_target_player_id = effect_target_player_id;
+    }
+    if (effect_secret_index !== undefined && effect_secret_index !== null) {
+      body.effect_secret_index = effect_secret_index;
+    }
+    
     if (!isAriadne) {
       return makeRequest(API_CONFIG.ENDPOINTS.GAME.PLAY_SET(game_id), {
         method: "POST",
-        body: {
-          player_id,
-          card_ids,
-          target_set_index,
-        },
+        body,
       });
     }
     else {
       return makeRequest(API_CONFIG.ENDPOINTS.GAME.ADD_TO_SET(game_id), {
         method: "POST",
-        body: {
-          player_id,
-          card_ids,
-          target_set_index,
-        },
+        body,
       });
     }
   },

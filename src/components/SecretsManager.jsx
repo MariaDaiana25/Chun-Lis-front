@@ -11,8 +11,10 @@ import secretAccomplice from '../assets/cards/04-secret_accomplice.png';
  * - gameId: ID de la partida
  * - playerId: ID del jugador
  * - onClose: función para cerrar el modal
+ * - revealRequestFrom: objeto con {requesterId, requesterName} si hay solicitud pendiente
+ * - onRevealRequestComplete: función para limpiar la solicitud después de revelar
  */
-export default function SecretsManager({ gameId, playerId, onClose }) {
+export default function SecretsManager({ gameId, playerId, onClose, revealRequestFrom, onRevealRequestComplete }) {
   const [secrets, setSecrets] = useState({
     hidden: [],
     revealed: []
@@ -21,6 +23,7 @@ export default function SecretsManager({ gameId, playerId, onClose }) {
   const [error, setError] = useState(null);
   const [hideLoading, setHideLoading] = useState(null);
   const [showConfirm, setShowConfirm] = useState(null);
+  const [selectedSecretForReveal, setSelectedSecretForReveal] = useState(null); // Para REQUEST_REVEAL detectives
 
   // Cargar secretos del jugador
   const loadSecrets = useCallback(async () => {

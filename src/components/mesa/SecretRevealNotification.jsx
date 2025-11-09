@@ -4,7 +4,7 @@ import accompliceImg from '../../assets/cards/04-secret_accomplice.png';
 import secretFrontImg from '../../assets/cards/05-secret_front.png';
 import secretBackImg from '../../assets/cards/06-secret_back.png';
 
-const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice, onComplete }) => {
+const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice, isSocialDisgrace, onComplete }) => {
   const [flipped, setFlipped] = useState(false);
 
   // Detectar si es cómplice automáticamente si no se especifica
@@ -24,6 +24,7 @@ const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice
     let duration = 3500; // Normal
     if (isMurderer) duration = 5000; // Asesino: 5 segundos
     if (isAccompliceDetected) duration = 4000; // Cómplice: 4 segundos
+    if (isSocialDisgrace) duration = 5000; // Desgracia social: 5 segundos
     
     // Auto-cerrar después del tiempo correspondiente
     const closeTimer = setTimeout(() => {
@@ -34,7 +35,7 @@ const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice
       clearTimeout(flipTimer);
       clearTimeout(closeTimer);
     };
-  }, [onComplete, isMurderer, isAccompliceDetected]);
+  }, [onComplete, isMurderer, isAccompliceDetected, isSocialDisgrace]);
 
   const getSecretImage = (secretText) => {
     const secretStr = String(secretText || "").toLowerCase();
@@ -72,16 +73,30 @@ const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice
       <div
         style={{
           marginBottom: '30px',
-          color: isMurderer ? '#FF0000' : isAccompliceDetected ? '#FF6B00' : '#FFD700',
-          fontSize: isMurderer ? '32px' : isAccompliceDetected ? '30px' : '28px',
+          color: isMurderer 
+            ? '#FF0000' 
+            : isSocialDisgrace 
+            ? '#8B00FF' 
+            : isAccompliceDetected 
+            ? '#FF6B00' 
+            : '#FFD700',
+          fontSize: isMurderer || isSocialDisgrace 
+            ? '32px' 
+            : isAccompliceDetected 
+            ? '30px' 
+            : '28px',
           fontWeight: 'bold',
           textShadow: isMurderer 
             ? '0 0 10px rgba(255,0,0,0.8), 2px 2px 4px rgba(0,0,0,0.8)' 
+            : isSocialDisgrace
+            ? '0 0 10px rgba(139,0,255,0.8), 2px 2px 4px rgba(0,0,0,0.8)'
             : isAccompliceDetected
             ? '0 0 10px rgba(255,107,0,0.7), 2px 2px 4px rgba(0,0,0,0.8)'
             : '2px 2px 4px rgba(0,0,0,0.8)',
           animation: isMurderer 
             ? 'pulse 1s ease-in-out infinite' 
+            : isSocialDisgrace
+            ? 'pulse 1s ease-in-out infinite'
             : isAccompliceDetected 
             ? 'shake 0.5s ease-in-out infinite' 
             : 'slideDown 0.5s ease-out',
@@ -89,6 +104,8 @@ const SecretRevealNotification = ({ playerName, secret, isMurderer, isAccomplice
       >
         {isMurderer 
           ? '¡EL ASESINO HA SIDO REVELADO!' 
+          : isSocialDisgrace
+          ? `¡${playerName.toUpperCase()} HA CAÍDO EN DESGRACIA SOCIAL!`
           : isAccompliceDetected 
           ? `¡${playerName.toUpperCase()} ES EL CÓMPLICE!` 
           : `${playerName} ha revelado un secreto!`}

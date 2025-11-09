@@ -512,3 +512,55 @@
   font-size: 18px;
   cursor: pointer;
 }
+
+/* Animación para mensaje de ayuda de Poirot/Miss Marple */
+@keyframes pulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow: 0 8px 24px rgba(233, 30, 99, 0.6);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.05);
+    box-shadow: 0 12px 32px rgba(233, 30, 99, 0.8);
+  }
+}
+
+/* Animación para botón de agregar detective REVEAL_SECRET */
+@keyframes pulse-pink {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(233, 30, 99, 0.6);
+  }
+  50% {
+    box-shadow: 0 8px 20px rgba(233, 30, 99, 0.9);
+  }
+}
+
+/* Animación para botón de agregar detective REQUEST_REVEAL */
+@keyframes pulse-green {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(76, 175, 80, 0.6);
+  }
+  50% {
+    box-shadow: 0 8px 20px rgba(76, 175, 80, 0.9);
+  }
+}
+
+/* Animación para botón de Ariadne Oliver */
+@keyframes pulse-purple {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(156, 39, 176, 0.6);
+  }
+  50% {
+    box-shadow: 0 8px 20px rgba(156, 39, 176, 0.9);
+  }
+}
+
+/* 🎭 Animación para botón de agregar Ariadne Oliver */
+@keyframes pulse-purple {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(156, 39, 176, 0.6);
+  }
+  50% {
+    box-shadow: 0 8px 20px rgba(156, 39, 176, 0.9);
+  }
+}
