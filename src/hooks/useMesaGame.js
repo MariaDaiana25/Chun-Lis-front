@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+// Estado para forzar actualización de la pila de descarte
+// (debe ir dentro del hook, no aquí)
 import { handService, cardService, gameService } from "../services/apiService.js";
 import API_CONFIG from "../config/api.js";
 
@@ -7,6 +9,8 @@ const POLL_MS = 2500;
 const AUTO_FILL_ON_ENTER = true;
 
 export function useMesaGame({ gameId, playerId }) {
+  // Estado para forzar actualización de la pila de descarte
+  const [discardVersion, setDiscardVersion] = useState(0);
   // --- Estado principal ---
   const [myHand, setMyHand] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -43,6 +47,12 @@ export function useMesaGame({ gameId, playerId }) {
 
   const draftPollingBusyRef = useRef(false);
 
+  const [selectedOpponentId, setSelectedOpponentId] = useState(null);
+  const [opponents, setOpponents] = useState([]);
+
+  //Estado para Jugar Evento
+  const [eventToPlay, setEventToPlay] = useState(null);
+
   const toggleDraftSelect = useCallback((key) => {
     // normalize to numeric index when possible
     try {
@@ -59,10 +69,25 @@ export function useMesaGame({ gameId, playerId }) {
     });
   }, []);
 
+  const toggleSelected = useCallback((cardId) => {
+    setSelected((prev) => {
+      if (prev.includes(cardId)) {
+        return prev.filter((id) => id !== cardId);
+      }
+      return [...prev, cardId];
+    });
+  }, []);
+
   const isMyTurn =
     currentPlayerId != null &&
     playerId != null &&
     String(currentPlayerId) === String(playerId);
+
+  const selectedCard = (Array.isArray(selected) && selected.length === 1)
+    ? myHand.find(c => c.id === selected[0])
+    : null;
+
+
 
   // --- Utilidades HTTP ---
   async function api(path, { method = "GET", body, playerId } = {}) {
@@ -232,6 +257,13 @@ export function useMesaGame({ gameId, playerId }) {
       const info = await api(`/game/${encodeURIComponent(gameId)}/turns`, { playerId });
       setCurrentPlayerId(info.current_player_id);
       setCurrentPlayerName(info.current_player_name);
+
+      if (data.players && Array.isArray(data.players)) {
+        const otherPlayers = data.players.filter(
+          (p) => String(p.id) !== String(playerId)
+        );
+        setOpponents(otherPlayers);
+      }
     } catch {
       /* noop */
     }
@@ -247,7 +279,7 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }, [gameId, playerId, setDeckRemainingLS]);
 
-  const loadCards = useCallback(async () => {
+  const loadCards = useCallback(async (clearSelection = false) => {
     if (!gameId) return 0;
     setLoading(true);
     setError("");
@@ -255,7 +287,10 @@ export function useMesaGame({ gameId, playerId }) {
       const data = await handService.get(Number(playerId), String(gameId));
       const normalized = normalizeCards(data?.cards).slice(0, HAND_TARGET);
       setMyHand(normalized);
-      setSelected([]);
+      // Solo limpiar selección si se solicita explícitamente
+      if (clearSelection) {
+        setSelected([]);
+      }
       return normalized.length;
     } catch (e) {
       setError(e?.message || String(e));
@@ -470,7 +505,7 @@ export function useMesaGame({ gameId, playerId }) {
     try {
       await ensureGameStarted();
       await handService.discard({ gameId, playerId, card_ids: ids });
-      await loadCards();
+      await loadCards(true); // Limpiar selección después de descartar
       await refreshDecksCount();
       await refreshTurnInfo();
     } catch (e) {
@@ -494,7 +529,7 @@ export function useMesaGame({ gameId, playerId }) {
       });
 
       console.log("✅ Set jugado correctamente:", response);
-      await loadCards();
+      await loadCards(true); // Limpiar selección después de jugar set
       await refreshTurnInfo();
       await refreshDecksCount();
 
@@ -889,7 +924,7 @@ function showCardPickerModal(hand = []) {
 
 
       // 4) Refrescar estados
-      await loadCards();
+      await loadCards(true); // Limpiar selección después de agregar carta al set
 
       setMesaSets((prev) =>
         prev.map((s, i) =>
@@ -926,6 +961,242 @@ function showCardPickerModal(hand = []) {
     }
   }
 
+  const selectedEventCard = useMemo(() => {
+    console.log("--- 🔍 Recalculando selectedEventCard ---");
+    console.log("Estado eventToPlay:", eventToPlay);
+    console.log("IDs seleccionados:", selected);
+
+    if (eventToPlay) {
+      console.log("-> Devuelve 'eventToPlay'");
+      return eventToPlay;
+    }
+
+    if (selected.length !== 1) {
+      console.log("-> Devuelve null (selected.length no es 1)");
+      return null;
+    }
+
+    const card = myHand.find((c) => c.id === selected[0]);
+    console.log("Carta encontrada en mano:", card);
+
+    if (!card) {
+      console.log("-> Devuelve null (carta no encontrada en mano)");
+      return null;
+    }
+
+    // IMPORTANTE: Revisa que los nombres aquí sean EXACTOS
+    const eventNames = [
+      "Card Trade",
+      "Another victim",
+      "Look into the ashes",
+      "Dead card folly",
+      "Early train to Paddington",
+      "Delay the murderer's escape!",
+      "Cards off the table",
+      "And then there was one more...",
+      "Point your Suspicions",
+      // ... (añade CUALQUIER otra carta de evento)
+    ];
+
+    if (eventNames.includes(card.t)) {
+      console.log(`-> DEVUELVE CARTA DE EVENTO: '${card.t}'`);
+      return card;
+    }
+
+    console.log(`-> Devuelve null (Carta '${card.t}' NO es un evento conocido)`);
+    return null;
+  }, [selected, myHand, eventToPlay]);
+
+  const computedDisableJugarEvent = useMemo(() => {
+    console.log("--- 🚫 Recalculando botón Jugar Evento ---");
+    
+    if (loading) {
+      console.log("-> Deshabilitado por: loading=true");
+      return true;
+    }
+
+    console.log("Valor de selectedEventCard:", selectedEventCard);
+    if (!selectedEventCard) {
+      console.log("-> Deshabilitado por: !selectedEventCard");
+      return true;
+    }
+    
+    const cardName = selectedEventCard.t;
+    console.log("Nombre de la carta:", cardName);
+
+    // Lógica para cartas que necesitan un oponente
+    if (cardName === "Card Trade" || cardName === "Another Victim") {
+      console.log(`Es '${cardName}', necesita oponente.`);
+      console.log("Valor de selectedOpponentId:", selectedOpponentId);
+      
+      if (!selectedOpponentId) {
+        console.log("-> Deshabilitado por: !selectedOpponentId");
+        return true;
+      }
+    }
+    
+    // ... (aquí puedes añadir más 'else if' para otras cartas)
+
+    console.log("✅ -> HABILITADO");
+    return false; // Si pasó todo, se habilita
+
+  }, [selectedEventCard, selectedOpponentId, loading, eventToPlay]);
+
+
+
+
+  // JUGAR CARTA DE EVENTO
+  // Estado para controlar el modal de descarte en modo pick
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const [pendingDiscardCard, setPendingDiscardCard] = useState(false);
+
+  async function onJugarEvent(extraDataParam = null) {
+    const card = extraDataParam
+      ? eventToPlay
+      : myHand.find(c => c.id === selected[0]);
+
+    if (!card) {
+      if (!extraDataParam) setError("Debes seleccionar una carta.");
+      else setError("Error de evento: no se encontró la carta guardada.");
+      return;
+    }
+
+    if (extraDataParam === null && selected.length !== 1) {
+      setError("Debes seleccionar exactamente UNA carta.");
+      return;
+    }
+    let cardName = card.t;
+
+    // Si es la carta especial "Look into the ashes", mostrar el modal de descarte en modo pick
+    if (cardName === "Look into the ashes") {
+      setPendingDiscardCard({ card });
+      setShowDiscardModal(true);
+      return;
+    }
+
+     // Esto es "Card trade"
+    if (cardName === "Card trade") {
+      cardName = "Card Trade";
+    }
+
+    if (cardName === "Card Trade" && extraDataParam === null) {
+      if (!selectedOpponentId) {
+        setError("Selecciona un oponente para 'Card Trade'.");
+        return;
+      }
+
+      // 1. Pedir la CARTA PROPIA que se quiere dar
+      const ownCardIndexInput = prompt(
+        `Escribe el índice de la carta de TU mano que quieres intercambiar (0 a ${
+          myHand.length - 1
+        }):`
+      );
+      const ownCardIndex = parseInt(ownCardIndexInput, 10);
+
+      if (isNaN(ownCardIndex) || ownCardIndex < 0 || ownCardIndex >= myHand.length) {
+        alert("Índice de carta propia inválido.");
+        return;
+      }
+
+      // 2. Pedir el ÍNDICE DEL OPONENTE (a ciegas)
+      const targetCardIndexInput = prompt(
+        `Escribe el índice de la carta del OPONENTE que quieres tomar (0, 1, 2...):`
+      );
+      const targetCardIndex = parseInt(targetCardIndexInput, 10);
+
+      if (isNaN(targetCardIndex) || targetCardIndex < 0) {
+        alert("Índice de carta objetivo inválido.");
+        return;
+      }
+
+      extraDataParam = {
+        target_player_id: selectedOpponentId,
+        player_card_index: ownCardIndex,
+        target_player_card_index: targetCardIndex, 
+      };
+    }
+
+
+    if (extraDataParam === null && cardName === "Dead card folly") {
+      setEventToPlay(card);
+      return;
+    }
+
+    // Early train to paddington y Delay the murderer's escape: refrescar todo el estado
+    if (cardName === "Early train to Paddington" || cardName === "Delay the murderer's escape!") {
+      setLoading(true);
+      setError("");
+      setEventToPlay(null);
+      try {
+        await gameService.playEventCard({
+          gameId: gameId,
+          playerId: playerId,
+          cardName: cardName,
+          extraData: {}
+        });
+        await loadCards(true); // Limpiar selección después de jugar evento
+        await refreshDecksCount();
+        await refreshPlayedSets();
+        setSelected([]);
+        setDiscardVersion(v => v + 1); // Forzar actualización de la pila de descarte
+        loadCards(true); // Limpiar selección después de jugar evento
+      } catch (error) {
+        setError(error.message || "Error al jugar la carta.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setEventToPlay(null);
+
+    try {
+      const data = extraDataParam || {};
+      const response = await gameService.playEventCard({
+        playerId: playerId,
+        gameId: gameId,
+        cardName: cardName,
+        extraData: data
+      });
+      const phase = response?.effect_applied?.phase;
+      if (phase !== 'selection' && phase !== 'selecting_cards') {
+        setSelected([]);
+        setSelectedOpponentId(null);
+        await loadCards(true); // Limpiar selección después de jugar evento
+      }
+    } catch (error) {
+      setError(error.message || "Error al jugar la carta.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para cuando el usuario elige una carta del descarte en el modal
+  async function handlePickDiscardCard(cardServerId) {
+    if (!pendingDiscardCard || !cardServerId) return;
+    setLoading(true);
+    setError("");
+    try {
+      // Usar solo playEventCard con extra_data.card_selection
+      await gameService.playEventCard({
+        gameId,
+        playerId,
+        cardName: pendingDiscardCard.card.t,
+        extraData: { card_selection: cardServerId },
+      });
+      await loadCards(true); // Limpiar selección después de tomar del descarte
+      await refreshPlayedSets();
+      setSelected([]);
+      setShowDiscardModal(false);
+    } catch (err) {
+      setError(err?.message || "Error al tomar carta del descarte");
+    } finally {
+      setLoading(false);
+      setPendingDiscardCard(false);
+    }
+  }
 
   // ===============================
   // 🔁 Inicialización
@@ -943,7 +1214,11 @@ function showCardPickerModal(hand = []) {
       }
       await ensureGameStarted();
       const count = await loadCards();
-      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) await autoReponer(count);
+      // No auto-reponer si la última carta jugada fue 'Early train to Paddington'
+      const lastEvent = eventToPlay?.t || selectedCard?.t;
+      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET && lastEvent !== "Early train to Paddington") {
+        await autoReponer(count);
+      }
       await refreshTurnInfo();
       await refreshDecksCount();
       await loadDraftCards();
@@ -964,19 +1239,6 @@ function showCardPickerModal(hand = []) {
     loadSecrets,
     refreshPlayedSets,
   ]);
-
-  // Reducir polling - usar WebSocket en su lugar cuando sea posible
-  useEffect(() => {
-    if (!gameId) return;
-    // Aumentar el intervalo de polling a 5 segundos para reducir carga
-    const id = setInterval(() => {
-      refreshTurnInfo();
-      refreshDecksCount();
-      loadAllPlayersSecrets();
-
-    }, 5000); // 5 segundos en lugar de 2.5
-    return () => clearInterval(id);
-  }, [gameId, playerId, refreshTurnInfo, refreshDecksCount, loadAllPlayersSecrets]);
   
   // Carga inicial de sets y draft (solo una vez al inicio)
   useEffect(() => {
@@ -1022,6 +1284,7 @@ function showCardPickerModal(hand = []) {
   // ===============================
   return {
     state: {
+      discardVersion,
       myHand,
       selected,
       setSelected,
@@ -1043,6 +1306,11 @@ function showCardPickerModal(hand = []) {
       playedSetsGrouped,
       playedSetsLoading,
       playedSetsError,
+      disableJugarEvent: computedDisableJugarEvent,
+      selectedOpponentId,
+      opponents,
+      eventToPlay,
+      showDiscardModal,
       // Información de asesino y cómplice
       myRole,
       murdererInfo,
@@ -1057,6 +1325,7 @@ function showCardPickerModal(hand = []) {
       takeDraftCard,
       onEndTurn,
       toggleDraftSelect,
+      toggleSelected,
       refreshPlayedSets,
       onAddCardSet,
       addSpecificCardToSet, // Nueva función para agregar carta específica
@@ -1064,6 +1333,15 @@ function showCardPickerModal(hand = []) {
       loadAllPlayersSecrets,
       loadSecrets,
       loadCards, // Exportar loadCards para recargar la mano manualmente
+      onJugarEvent,
+      cancelEvent: () => {
+        setEventToPlay(null);
+        setSelected([]);
+        setSelectedOpponentId(null);
+      },
+      setShowDiscardModal,
+      handlePickDiscardCard,
+      setSelectedOpponentId,
     },
     helpers: { HAND_TARGET, normalizeCards },
   };

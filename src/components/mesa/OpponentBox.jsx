@@ -20,23 +20,28 @@ export default function OpponentBox({
   goldenSecret = null,
 }) {
   const innerRot = -rot;
-  
+
   // Determinar si este jugador es el asesino o el cómplice
-  const isMurderer = murdererInfo && (
-    String(player?.id) === String(murdererInfo.playerId) ||
-    String(player?.player_id) === String(murdererInfo.playerId)
-  );
-  const isAccomplice = accompliceInfo && (
-    String(player?.id) === String(accompliceInfo.playerId) ||
-    String(player?.player_id) === String(accompliceInfo.playerId)
-  );
-  
+  const isMurderer =
+    murdererInfo &&
+    (String(player?.id) === String(murdererInfo.playerId) ||
+      String(player?.player_id) === String(murdererInfo.playerId));
+  const isAccomplice =
+    accompliceInfo &&
+    (String(player?.id) === String(accompliceInfo.playerId) ||
+      String(player?.player_id) === String(accompliceInfo.playerId));
+
   // Crear el nombre con emoji si aplica
   const displayName = player?.name ?? "Jugador";
-  const nameWithEmoji = isMurderer 
-    ? `🗡️ ${displayName}` 
-    : isAccomplice 
-    ? `🤝 ${displayName}` 
+  const isInSocialDisgrace =
+    player?.is_in_social_disgrace || player?.in_social_disgrace;
+
+  const nameWithEmoji = isInSocialDisgrace
+    ? `🥲 ${displayName}`
+    : isMurderer
+    ? `🗡️ ${displayName}`
+    : isAccomplice
+    ? `🤝 ${displayName}`
     : displayName;
 
   const secretsCount = Array.isArray(player?.secrets)
@@ -103,7 +108,7 @@ export default function OpponentBox({
         style={{ display: "flex", gap: 6, justifyContent: "center" }}
       >
         {Array.from({ length: secretsCount }).map((_, i) => {
-          const secret = Array.isArray(player.secrets)
+          const secret = Array.isArray(player?.secrets)
             ? player.secrets[i]
             : undefined;
           const src = pickImg(secret);
@@ -165,32 +170,34 @@ export default function OpponentBox({
           transform: `rotate(${innerRot}deg)`,
           marginTop: 6,
           fontSize: 16,
-          fontWeight: isPlayerSelected || isMurderer || isAccomplice ? 700 : 600,
+          fontWeight:
+            isPlayerSelected || isMurderer || isAccomplice ? 700 : 600,
           color: isMurderer ? "#ff6666" : isAccomplice ? "#ffb84d" : "#f0eade",
           whiteSpace: "nowrap",
           cursor: onPlayerSelect ? "pointer" : "default",
           padding: "6px 12px",
           borderRadius: 8,
-          background: isMurderer 
-            ? "rgba(139, 0, 0, 0.85)" 
-            : isAccomplice 
+          background: isMurderer
+            ? "rgba(139, 0, 0, 0.85)"
+            : isAccomplice
             ? "rgba(139, 69, 19, 0.85)"
-            : isPlayerSelected 
-            ? "rgba(255, 215, 0, 0.3)" 
+            : isPlayerSelected
+            ? "rgba(255, 215, 0, 0.3)"
             : "rgba(0, 0, 0, 0.7)",
-          border: isPlayerSelected 
-            ? "2px solid gold" 
-            : isMurderer 
-            ? "2px solid #ff4444" 
-            : isAccomplice 
-            ? "2px solid #ffa500" 
+          border: isPlayerSelected
+            ? "2px solid gold"
+            : isMurderer
+            ? "2px solid #ff4444"
+            : isAccomplice
+            ? "2px solid #ffa500"
             : "2px solid rgba(255, 255, 255, 0.2)",
-          textShadow: isMurderer || isAccomplice 
-            ? "0 0 10px rgba(0, 0, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5)" 
-            : "0 2px 4px rgba(0, 0, 0, 0.5)",
-          boxShadow: isMurderer 
-            ? "0 4px 12px rgba(255, 68, 68, 0.4)" 
-            : isAccomplice 
+          textShadow:
+            isMurderer || isAccomplice
+              ? "0 0 10px rgba(0, 0, 0, 0.8), 0 2px 4px rgba(0, 0, 0, 0.5)"
+              : "0 2px 4px rgba(0, 0, 0, 0.5)",
+          boxShadow: isMurderer
+            ? "0 4px 12px rgba(255, 68, 68, 0.4)"
+            : isAccomplice
             ? "0 4px 12px rgba(255, 165, 0, 0.4)"
             : "0 2px 6px rgba(0, 0, 0, 0.3)",
           transition: "all 120ms ease",

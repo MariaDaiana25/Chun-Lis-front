@@ -10,6 +10,7 @@ export default function DraftView({
   takeDraftCard = null,
   draftSelected = [],
   toggleDraftSelect = null,
+  disableTake = false, // Nuevo prop para deshabilitar el botón
 }) {
   // Mostrar loading
   if (loading) {
@@ -119,7 +120,8 @@ export default function DraftView({
             !isMyTurn ||
             (Array.isArray(myHand) && myHand.length >= 6) ||
             !takeDraftCard ||
-            !(Array.isArray(draftSelected) && draftSelected.length > 0)
+            !(Array.isArray(draftSelected) && draftSelected.length > 0) ||
+            disableTake // Agregar nueva condición
           }
           onClick={async () => {
             if (!takeDraftCard) return;
