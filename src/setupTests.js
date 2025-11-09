@@ -1,4 +1,6 @@
 // src/setupTests.js
+import '@testing-library/jest-dom';
+
 if (!import.meta.env) {
     import.meta.env = {};
 }
