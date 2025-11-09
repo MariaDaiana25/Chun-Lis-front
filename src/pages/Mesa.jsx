@@ -158,6 +158,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [requestedRevealMessage, setRequestedRevealMessage] = useState(null); // Mensaje para quien recibe la solicitud
   const [satterthwaiteBonus, setSatterthwaiteBonus] = useState(false); // Si se jugó Satterthwaite + Wildcard
   const [goldenSecret, setGoldenSecret] = useState(null); // { playerId, secretIndex } para resaltar con borde dorado
+  
+  // 🎭 Estado para solicitud de Ariadne Oliver (dueño del set debe revelar secreto)
+  const [ariadneRevealRequest, setAriadneRevealRequest] = useState(null); // {requesterId, requesterName, setIndex}
 
   // Hook para manejar efectos de detectives
   const {
@@ -616,6 +619,34 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       console.log(`📢 ${data.message}`);
     };
 
+    // 🎭 Manejar solicitud de revelación de Ariadne Oliver
+    const handleAriadneRevealRequest = (data) => {
+      console.log("🎭🎭🎭 WebSocket ARIADNE REVEAL REQUEST recibido:", data);
+      console.log("🎭 Mi player ID:", playerId);
+      console.log("🎭 Player ID del evento:", data.player_id);
+      console.log("🎭 ¿Soy yo?", data.player_id === playerId);
+      
+      // Si soy el dueño del set al que se agregó Ariadne
+      if (data.player_id === playerId) {
+        console.log("🎭✅ SOY EL DUEÑO DEL SET - Guardando ariadneRevealRequest");
+        const requestData = {
+          requesterId: data.requester_id,
+          requesterName: data.requester_name,
+          setIndex: data.set_index,
+          message: data.message
+        };
+        console.log("🎭 Datos del request:", requestData);
+        setAriadneRevealRequest(requestData);
+        console.log(`🎭 ${data.requester_name} agregó Ariadne Oliver a tu set. Debes revelar un secreto.`);
+      } else {
+        console.log("🎭❌ NO SOY EL DUEÑO DEL SET");
+      }
+      
+      // Refrescar sets para mostrar Ariadne agregada
+      console.log("🎭 Refrescando sets jugados...");
+      refreshPlayedSets();
+    };
+
     // Escuchar evento de desgracia social
     const handleSocialDisgrace = async (data) => {
       console.log("🎭 Desgracia social detectada:", data);
@@ -665,6 +696,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("secret_revealed", handleSecretRevealed);
     WSService.on("murderer_revealed", handleMurdererRevealed);
     WSService.on("detective_reveal_requested", handleDetectiveRevealRequested);
+    WSService.on("ariadne_reveal_request", handleAriadneRevealRequest);
     WSService.on("social_disgrace", handleSocialDisgrace);
     WSService.on("game_finished", handleGameFinished);
     WSService.on("draft_updated", handleDraftUpdated);
@@ -680,6 +712,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("secret_revealed", handleSecretRevealed);
       WSService.off("murderer_revealed", handleMurdererRevealed);
       WSService.off("detective_reveal_requested", handleDetectiveRevealRequested);
+      WSService.off("ariadne_reveal_request", handleAriadneRevealRequest);
       WSService.off("social_disgrace", handleSocialDisgrace);
       WSService.off("game_finished", handleGameFinished);
       WSService.off("draft_updated", handleDraftUpdated);
@@ -982,6 +1015,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     try {
       const setId = targetSet.setId || targetSet.id;
       
+      // 🎭 ARIADNE OLIVER: Se añade al set de otro jugador y ese jugador debe revelar secreto
+      const isAriadneOliver = card.t === "Ariadne Oliver";
+      
       // Verificar si la carta es Poirot o Miss Marple (REVEAL_SECRET)
       const isRevealSecretDetective = card.t === "Hercule Poirot" || card.t === "Miss Marple";
       
@@ -993,7 +1029,32 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         "Mr Satterthwaite"
       ].includes(card.t);
       
-      if (isRevealSecretDetective) {
+      if (isAriadneOliver) {
+        // Validar que el set pertenece a otro jugador
+        const targetSetOwnerId = targetSet.player_id || targetSet.playerId;
+        
+        if (!targetSetOwnerId || Number(targetSetOwnerId) === Number(playerId)) {
+          console.warn("⚠️ Ariadne Oliver solo puede agregarse a sets de otros jugadores");
+          alert("Ariadne Oliver solo puede agregarse a sets de otros jugadores");
+          return;
+        }
+        
+        console.log("🎭 Detectado Ariadne Oliver - Set del jugador:", targetSetOwnerId);
+        
+        // Agregar Ariadne sin especificar secreto (el backend pedirá al dueño que revele)
+        const actualServerId = card.serverId || card.id || card.t;
+        await addSpecificCardToSet({
+          setId: setId,
+          cardServerId: actualServerId
+          // NO enviamos effect_target_player_id ni effect_secret_index
+          // El backend enviará un evento WebSocket al dueño del set
+        });
+        
+        setSetToAddCard(null);
+        await loadCards();
+        await refreshPlayedSets();
+        
+      } else if (isRevealSecretDetective) {
         // Si es Poirot/Miss Marple, guardar pendiente y pedir selección de secreto
         const actualServerId = card.serverId || card.id || card.t;
         setPendingDetectiveCard({
@@ -1102,6 +1163,53 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     }
   };
 
+  // 🎭 Función para revelar secreto propio cuando Ariadne Oliver fue agregada a tu set
+  const handleConfirmAddAriadneCard = async () => {
+    console.log("🎭🎭🎭 CLICK EN BOTÓN ARIADNE - Inicio de función");
+    try {
+      console.log("🎭 handleConfirmAddAriadneCard - Estado:", {
+        ariadneRevealRequest,
+        selectedMySecretIndex,
+        mySecrets
+      });
+      
+      if (!ariadneRevealRequest || selectedMySecretIndex === null) {
+        console.warn("⚠️ Falta información para revelar secreto por Ariadne Oliver", {
+          hasRequest: !!ariadneRevealRequest,
+          hasSelectedSecret: selectedMySecretIndex !== null
+        });
+        alert("⚠️ Debes seleccionar un secreto primero");
+        return;
+      }
+      
+      console.log("🎭 Revelando secreto propio debido a Ariadne Oliver");
+      
+      // Revelar mi secreto usando el endpoint normal de reveal
+      const secretToReveal = mySecrets[selectedMySecretIndex];
+      console.log("🎭 Secreto a revelar:", secretToReveal, "índice:", selectedMySecretIndex);
+      
+      await secretService.reveal({
+        player_id: playerId,
+        game_id: gameId,
+        secret_index: selectedMySecretIndex
+      });
+      
+      console.log("✅ Secreto revelado exitosamente por Ariadne Oliver:", secretToReveal);
+      
+      // Limpiar estados
+      setAriadneRevealRequest(null);
+      setSelectedMySecretIndex(null);
+      
+      // Recargar datos
+      await loadSecrets();
+      await refreshPlayedSets();
+      
+    } catch (err) {
+      console.error("❌ Error al revelar secreto por Ariadne Oliver:", err);
+      alert("Error al revelar secreto: " + err.message);
+    }
+  };
+
   const [setToAddCard, setSetToAddCard] = useState(null);
   
   // Detectar si el modal de "agregar carta" está abierto con cartas detectivescas disponibles
@@ -1184,6 +1292,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
   // Selección de secreto propio (para revelar cuando el rival te lo pida)
   const [selectedMySecretIndex, setSelectedMySecretIndex] = useState(null);
+  
+  // 🎭 Debug para Ariadne Oliver - DEBE estar después de la declaración de selectedMySecretIndex
+  useEffect(() => {
+    console.log("🎭 CAMBIO EN ariadneRevealRequest:", ariadneRevealRequest);
+    console.log("🎭 CAMBIO EN selectedMySecretIndex:", selectedMySecretIndex);
+    console.log("🎭 ¿Botón visible?", ariadneRevealRequest && selectedMySecretIndex !== null);
+  }, [ariadneRevealRequest, selectedMySecretIndex]);
+  
   // Tracking de índices de secretos revelados (para mostrar indicador visual)
   // IMPORTANTE: Inicializar vacío - se cargará desde el backend
   const [myRevealedSecretIndexes, setMyRevealedSecretIndexes] = useState([]);
@@ -1255,7 +1371,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   }, [myRevealedSecretIndexes, gameId, playerId, revealedIndexesLoaded]);
 
   const handleSelectMySecret = (index) => {
-    setSelectedMySecretIndex((prev) => (prev === index ? null : index));
+    console.log("🎯 handleSelectMySecret - índice seleccionado:", index);
+    console.log("🎯 Estado actual ariadneRevealRequest:", ariadneRevealRequest);
+    setSelectedMySecretIndex((prev) => {
+      const newValue = prev === index ? null : index;
+      console.log("🎯 Nuevo selectedMySecretIndex:", newValue);
+      return newValue;
+    });
   };
 
   // Modal para revelar mi propio secreto
@@ -1968,6 +2090,33 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
+          {/* 🎭 Mensaje cuando hay Ariadne Oliver pendiente (el dueño del set debe elegir secreto) */}
+          {ariadneRevealRequest && selectedMySecretIndex === null && (
+            <div
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                background: "rgba(156, 39, 176, 0.95)",
+                color: "white",
+                padding: "20px 30px",
+                borderRadius: "12px",
+                fontSize: "18px",
+                fontWeight: "bold",
+                textAlign: "center",
+                boxShadow: "0 8px 24px rgba(156, 39, 176, 0.6)",
+                zIndex: 1501,
+                border: "3px solid rgba(255, 255, 255, 0.3)",
+                animation: "pulse 2s infinite",
+                lineHeight: "1.5",
+              }}
+            >
+              🎭 {ariadneRevealRequest.requesterName} agregó Ariadne Oliver a tu set<br />
+              Selecciona uno de TUS secretos para revelar
+            </div>
+          )}
+
           {/* Contenedor de botones flotantes */}
           {(selectedMySecretIndex !== null ||
             selectedOpponentSecretData || // Usamos la nueva variable
@@ -2122,6 +2271,38 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 </button>
               )}
 
+              {/* 🎭 Botón: Agregar Ariadne Oliver con revelación del secreto del dueño del set */}
+              {ariadneRevealRequest && selectedMySecretIndex !== null && (
+                <button
+                  onClick={handleConfirmAddAriadneCard}
+                  style={{
+                    padding: "12px 20px",
+                    background: "linear-gradient(135deg, #9c27b0, #7b1fa2)",
+                    color: "white",
+                    border: "2px solid rgba(156, 39, 176, 0.5)",
+                    borderRadius: "10px",
+                    cursor: "pointer",
+                    fontSize: "15px",
+                    fontWeight: 700,
+                    boxShadow: "0 4px 12px rgba(156, 39, 176, 0.6)",
+                    transition: "all 0.2s",
+                    whiteSpace: "nowrap",
+                    animation: "pulse-purple 2s ease-in-out infinite",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px) scale(1.05)";
+                    e.currentTarget.style.boxShadow =
+                      "0 6px 16px rgba(156, 39, 176, 0.8)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = "translateY(0) scale(1)";
+                    e.currentTarget.style.boxShadow =
+                      "0 4px 12px rgba(156, 39, 176, 0.6)";
+                  }}
+                >
+                  🎭 Revelar mi Secreto por Ariadne Oliver
+                </button>
+              )}
               {/* Botón: Robar Secreto de Rival (SI SÍ está revelado) */}
               {selectedOpponentSecretData &&
                 selectedOpponentSecretData.isRevealed && (

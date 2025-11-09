@@ -544,3 +544,23 @@
     box-shadow: 0 8px 20px rgba(76, 175, 80, 0.9);
   }
 }
+
+/* Animación para botón de Ariadne Oliver */
+@keyframes pulse-purple {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(156, 39, 176, 0.6);
+  }
+  50% {
+    box-shadow: 0 8px 20px rgba(156, 39, 176, 0.9);
+  }
+}
+
+/* 🎭 Animación para botón de agregar Ariadne Oliver */
+@keyframes pulse-purple {
+  0%, 100% {
+    box-shadow: 0 4px 12px rgba(156, 39, 176, 0.6);
+  }
+  50% {
+    box-shadow: 0 8px 20px rgba(156, 39, 176, 0.9);
+  }
+}
