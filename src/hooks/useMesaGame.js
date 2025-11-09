@@ -1290,7 +1290,7 @@ function showCardPickerModal(hand = []) {
         cardName: pendingOneMoreSecretCard.t,
         extraData: { 
           secret_card: secretCard, 
-          origin_player_id: Number(originPlayerId),
+          source_player_id: Number(originPlayerId),  // ← CORREGIDO: backend espera source_player_id
           target_player_id: Number(targetPlayerId),
           secret_index: Number(secretIndex)
         },
@@ -1313,6 +1313,65 @@ function showCardPickerModal(hand = []) {
     } catch (err) {
       console.error("❌ Error al jugar 'And then there was one more...':", err);
       setError(err?.message || "Error al ocultar el secreto");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para robar secreto revelado (reutiliza lógica de "And then there was one more...")
+  async function handleStealRevealedSecret(secretCard, secretIndex, victimPlayerId) {
+    if (!secretCard || secretIndex === undefined || !victimPlayerId) {
+      console.warn("⚠️ Faltan parámetros para robar secreto:", {
+        hasSecretCard: !!secretCard,
+        hasSecretIndex: secretIndex !== undefined,
+        hasVictimPlayerId: !!victimPlayerId,
+      });
+      return;
+    }
+    
+    setLoading(true);
+    setError("");
+    
+    try {
+      console.log("🔍 Robando secreto revelado:", {
+        secretCard,
+        victimPlayerId,
+        thiefPlayerId: playerId,
+        secretIndex
+      });
+
+      // Enviar flag especial _is_steal_revealed para que el backend no valide carta en mano
+      const response = await gameService.playEventCard({
+        gameId,
+        playerId,
+        cardName: "And then there was one more...",
+        extraData: { 
+          secret_card: secretCard,
+          source_player_id: Number(victimPlayerId),  // Quien TIENE el secreto
+          target_player_id: Number(playerId),        // Quien lo RECIBE (tú)
+          secret_index: Number(secretIndex),
+          _is_steal_revealed: true  // Flag para backend: no validar carta en mano
+        },
+      });
+
+      console.log("✅ Secreto robado exitosamente:", response);
+
+      // Actualizar todos los estados
+      await loadCards(true);
+      await refreshPlayedSets();
+      await loadSecrets();
+      await refreshTurnInfo();
+
+      // Forzar recarga de secretos
+      loadedSecretsRef.current = false;
+
+      setSelected([]);
+
+      console.log("🔄 Secretos actualizados después de robar");
+    } catch (err) {
+      console.error("❌ Error al robar secreto revelado:", err);
+      setError(err?.message || "Error al robar el secreto");
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -1467,6 +1526,7 @@ function showCardPickerModal(hand = []) {
       setShowDiscardModal,
       handlePickDiscardCard,
       handleOneMoreSecret, // Nuevo
+      handleStealRevealedSecret, // Nuevo - Robar secreto revelado
       setPendingOneMoreSecretCard, // Nuevo
       setSelectedOpponentId,
     },

@@ -1838,39 +1838,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const { opponentId, index, type, opponentName } =
       selectedOpponentSecretData;
     
-    // Debug: Ver el estado completo del jugador rival
-    console.log("🔍 Iniciando handleConfirmStealSecret");
-    const targetPlayer = playersList.find(p => String(p.id) === String(opponentId));
-    console.log("🔍 Estado completo del jugador rival:", targetPlayer);
-    console.log("🔍 Secretos del rival:", targetPlayer?.secrets);
-    console.log("🔍 Secreto seleccionado (índice", index, "):", targetPlayer?.secrets?.[index]);
-    
-    console.log(
-      `Iniciando robo del secreto REVELADO: "${type}" (índice: ${index}) de ${opponentName}`
-    );
-    console.log("📤 Parámetros enviados al backend:", {
-      game_id: String(gameId),
-      secret_index: Number(index),
-      origin_player: Number(opponentId),
-      destination_player: Number(playerId),
+    console.log("🔍 Iniciando robo de secreto revelado con nueva función");
+    console.log("📤 Parámetros:", {
+      secretCard: type,
+      secretIndex: index,
+      victimPlayerId: opponentId
     });
 
     try {
-      const res = await secretService.steal({
-        game_id: String(gameId),
-        secret_index: Number(index),
-        origin_player: Number(opponentId),      // ← El rival que tiene el secreto
-        destination_player: Number(playerId),   // ← Tú que lo vas a recibir
-      });
-      console.log("Respuesta del robo de secreto:", res);
+      // Usar la nueva función que reutiliza la lógica de "And then there was one more..."
+      await actions.handleStealRevealedSecret(
+        type,           // secretCard (ej: "Secret", "Alibi")
+        index,          // secretIndex
+        opponentId      // victimPlayerId
+      );
+      
+      console.log("✅ Secreto robado exitosamente");
+      
+      // Cerrar modal y limpiar selección
+      setShowConfirmStealRevealedSecret(false);
+      setSelectedOpponentSecret(null);
+      
     } catch (err) {
-      console.error("Error al robar secreto:", err);
+      console.error("❌ Error al robar secreto:", err);
       alert(`Error al robar secreto: ${err.message || err}`);
     }
-
-    setShowConfirmStealSecret(false);
-    setSelectedOpponentSecret(null);
-    loadSecrets();
   };
 
   //---para PASAR UNA CARTA A LOS DEMAS JUGADORES EN UNA DIRECCION ---
