@@ -157,6 +157,10 @@ export const useSetEffects = ({
           await executeRequestRevealSecret(userData);
           break;
 
+        case EFFECT_TYPES.HIDE_SECRET:
+          await executeHideSecret(userData);
+          break;
+
         case EFFECT_TYPES.EXCHANGE_DRAFT:
           await executeExchangeDraft(userData);
           break;
@@ -288,6 +292,28 @@ export const useSetEffects = ({
       throw error;
     }
   }, [gameId, playerId]);
+
+  /**
+   * Efecto: Ocultar secreto revelado (Parker Pyne)
+   */
+  const executeHideSecret = useCallback(async (userData) => {
+    const { targetPlayerId, secret } = userData;
+    console.log("😊 Parker Pyne ocultando secreto:", secret, "del jugador:", targetPlayerId);
+
+    try {
+      const response = await secretService.hide({
+        game_id: gameId,
+        player_id: targetPlayerId,
+        secret: secret
+      });
+      
+      console.log("✅ Secreto ocultado exitosamente:", response);
+      return response;
+    } catch (error) {
+      console.error("❌ Error ocultando secreto:", error);
+      throw error;
+    }
+  }, [gameId]);
 
   /**
    * Efecto: Intercambiar con draft (Mr Satterthwaite)
