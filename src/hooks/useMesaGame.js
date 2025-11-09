@@ -1009,6 +1009,8 @@ export function useMesaGame({ gameId, playerId }) {
     }
 
     if (extraDataParam === null && card.t === "Dead card folly") {
+
+    }
      // Esto es "Card trade"
     if (cardName === "Card trade") {
       cardName = "Card Trade";
