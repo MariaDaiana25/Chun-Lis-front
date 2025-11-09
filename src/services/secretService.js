@@ -122,7 +122,7 @@ export const secretService = {
    * @returns {Promise<Object>} Respuesta del servidor
    */
   async steal({ game_id, secret_index, destination_player, origin_player }) {
-    console.log(' Robando secreto:', { game_id, secret_index, destination_player, origin_player });
+    console.log('🔥 Robando secreto:', { game_id, secret_index, destination_player, origin_player });
     return makeRequest(`/game/${game_id}/secrets/steal`, {
       method: 'POST',
       body: {
@@ -132,7 +132,7 @@ export const secretService = {
         origin_player: Number(origin_player)
       },
       headers: {
-        'X-Player-Id': String(origin_player)
+        'X-Player-Id': String(destination_player)  // ← El jugador que ROBA (destination)
       }
     });
   },

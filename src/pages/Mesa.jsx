@@ -22,6 +22,8 @@ import { gameService, handService } from "../services/apiService.js";
 import Card from "../components/Card.jsx";
 import WSService from "../services/WSService.js";
 import DiscardModal from "../components/mesa/DiscardModal.jsx";
+import OneMoreSecretModal from "../components/mesa/OneMoreSecretModal.jsx";
+import PlayerSelectionModal from "../components/mesa/PlayerSelectionModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -199,6 +201,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       }
     }
   });
+  // Estados para "And then there was one more..." modal flow
+  const [showOneMoreSecretModal, setShowOneMoreSecretModal] = useState(false);
+  const [showPlayerSelectionModal, setShowPlayerSelectionModal] =
+    useState(false);
+  const [selectedSecretForOneMore, setSelectedSecretForOneMore] =
+    useState(null);
+  const [oneMoreSecretsData, setOneMoreSecretsData] = useState(null); // Secretos cargados específicamente para este modal
 
   function normalizeLabel(label) {
     if (!label) return "?";
@@ -231,6 +240,71 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [showSets]);
+
+  // Detectar cuando se juega "And then there was one more..." y abrir el modal de selección
+  useEffect(() => {
+    console.log(
+      "🔍 useEffect OneMoreSecret - pendingCard:",
+      state.pendingOneMoreSecretCard,
+      "showModal:",
+      showOneMoreSecretModal
+    );
+
+    const loadAndOpenModal = async () => {
+      if (state.pendingOneMoreSecretCard && !showOneMoreSecretModal) {
+        console.log("✅ Detectada carta One More Secret, cargando secretos...");
+        // Cargar secretos directamente desde el endpoint
+        try {
+          const baseUrl =
+            import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+          const response = await fetch(
+            `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`
+          );
+          const playersData = await response.json();
+
+          console.log("📊 Datos crudos del endpoint /players:", playersData);
+
+          const secretsMap = {};
+          for (const playerData of playersData) {
+            const pid = playerData.id;
+            console.log(
+              `🔍 Procesando jugador ${pid} (${playerData.name}):`,
+              playerData.secrets
+            );
+
+            const secrets = (playerData.secrets || []).map(
+              (s) => s.type || s.value
+            );
+            const revealedIndexes = (playerData.secrets || [])
+              .map((s, idx) => {
+                const isRevealed = s.revealed || s.is_revealed;
+                console.log(
+                  `  Secreto[${idx}]: ${
+                    s.type || s.value
+                  }, revealed=${isRevealed}`
+                );
+                return isRevealed ? idx : -1;
+              })
+              .filter((idx) => idx !== -1);
+
+            secretsMap[pid] = { secrets, revealedIndexes };
+            console.log(
+              `✅ Jugador ${pid}: ${revealedIndexes.length} secretos revelados en índices:`,
+              revealedIndexes
+            );
+          }
+
+          console.log("Secretos cargados para modal:", secretsMap);
+          setOneMoreSecretsData(secretsMap);
+          setShowOneMoreSecretModal(true);
+        } catch (error) {
+          console.error("Error cargando secretos para modal:", error);
+        }
+      }
+    };
+
+    loadAndOpenModal();
+  }, [state.pendingOneMoreSecretCard, gameId, showOneMoreSecretModal]);
 
   // Cargar lista de jugadores y refrescar periódicamente
   useEffect(() => {
@@ -732,6 +806,61 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       }
     };
 
+    const handleSecretMoved = async (data) => {
+      console.log(
+        "🔄 Secreto movido - data completa:",
+        JSON.stringify(data, null, 2)
+      );
+
+      // El efecto viene en data.effect
+      const effect = data.effect || data.effect_applied || {};
+      const targetPlayerId = effect.target_player_id;
+      const sourcePlayerId = effect.source_player_id;
+
+      console.log("🔍 Jugador actual:", playerId);
+      console.log("📍 Target player:", targetPlayerId);
+      console.log("📍 Source player:", sourcePlayerId);
+
+      const isTargetPlayer = Number(targetPlayerId) === Number(playerId);
+      const isSourcePlayer = Number(sourcePlayerId) === Number(playerId);
+
+      // Forzar múltiples recargas en paralelo para velocidad
+      const reloadPromises = [];
+
+      // TODOS los jugadores deben recargar la lista de jugadores (contadores)
+      reloadPromises.push(loadPlayers());
+
+      // Si eres el jugador involucrado (origen o destino), recargar tus secretos inmediatamente
+      if (isTargetPlayer || isSourcePlayer) {
+        console.log(
+          isTargetPlayer
+            ? "🎯 Eres el jugador destino - recargando secretos"
+            : "📤 Eres el jugador origen - recargando secretos"
+        );
+        reloadPromises.push(actions.loadSecrets());
+      }
+
+      // Recargar secretos de todos los jugadores para los modales
+      if (playersList && playersList.length > 0) {
+        reloadPromises.push(loadAllPlayersSecrets(playersList, true));
+      }
+
+      // Ejecutar todas las recargas en paralelo para máxima velocidad
+      await Promise.all(reloadPromises);
+      console.log("✅ Actualización completa de secretos");
+    };
+
+    const handleEventPlayed = async (data) => {
+      console.log("🎴 Evento jugado:", data);
+
+      // Si es "And then there was one more...", recargar secretos
+      if (data.event_card_name === "And then there was one more...") {
+        await handleSecretMoved(data);
+      }
+
+      // Aquí se pueden agregar handlers para otros eventos específicos si es necesario
+    };
+
     WSService.on("secret_revealed", handleSecretRevealed);
     WSService.on("murderer_revealed", handleMurdererRevealed);
     WSService.on("detective_reveal_requested", handleDetectiveRevealRequested);
@@ -746,6 +875,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("set_stolen", handleSetStolen);
     WSService.on("discard_cards", handleDiscardCards);
     WSService.on("player_update", handleLoadSecrets);
+    WSService.on("social_disgrace", handleSocialDisgrace);
+    WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
+    WSService.on("event_played", handleEventPlayed);
 
     // Cleanup
     return () => {
@@ -763,6 +895,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("set_stolen", handleSetStolen);
       WSService.off("discard_cards", handleDiscardCards);
       WSService.off("player_update", handleLoadSecrets);
+      WSService.off("social_disgrace", handleSocialDisgrace);
+      WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
+      WSService.off("event_played", handleEventPlayed);
     };
   }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
 
@@ -905,6 +1040,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const disableEndTurn = !isMyTurn || finished; // Puede finalizar turno incluso en desgracia social
   const disablePlaySet = inSocialDisgrace;
   const disablePlayEvent = inSocialDisgrace;
+  
+  // Debug para evento
+  console.log("🎴 Estado botón evento:", {
+    disableJugarEvent: state.disableJugarEvent,
+    inSocialDisgrace,
+    finalDisable: state.disableJugarEvent || inSocialDisgrace,
+    selectedLength: selected.length,
+    selectedCard: selected.length === 1 ? myHand.find(c => c.id === selected[0]) : null
+  });
 
   const esJugableSet = (cards) => {
     if (!cards || cards.length === 0) return false;
@@ -1280,19 +1424,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       const result = (playersList || [])
         .filter((p) => String(p.id) !== String(playerId))
         .map((p) => {
-          // IMPORTANTE: p.secrets ya viene del backend con la información completa
-          // de revelación (revealed: true/false), NO sobrescribir con allPlayersSecrets
-          const finalSecrets = Array.isArray(p.secrets) && p.secrets.length > 0
-            ? p.secrets
-            : allPlayersSecrets?.[p.id]?.map((s) => ({
-                type: s,
-                value: s,
-                revealed: false,
-              })) || [];
-          
           return {
-            ...p,
-            secrets: finalSecrets,
+            ...p, // ← AGREGAR TODAS LAS PROPIEDADES DEL JUGADOR
+            // Solo usar allPlayersSecrets si p.secrets no existe o está vacío
+            secrets:
+              Array.isArray(p.secrets) && p.secrets.length > 0
+                ? p.secrets
+                : allPlayersSecrets?.[p.id]?.secrets?.map((s, idx) => ({
+                    type: s,
+                    value: s,
+                    revealed:
+                      allPlayersSecrets[p.id]?.revealedIndexes?.includes(idx) ||
+                      false,
+                  })) || [],
           };
         });
       return result;
@@ -1693,20 +1837,35 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     const { opponentId, index, type, opponentName } =
       selectedOpponentSecretData;
+    
+    // Debug: Ver el estado completo del jugador rival
+    console.log("🔍 Iniciando handleConfirmStealSecret");
+    const targetPlayer = playersList.find(p => String(p.id) === String(opponentId));
+    console.log("🔍 Estado completo del jugador rival:", targetPlayer);
+    console.log("🔍 Secretos del rival:", targetPlayer?.secrets);
+    console.log("🔍 Secreto seleccionado (índice", index, "):", targetPlayer?.secrets?.[index]);
+    
     console.log(
       `Iniciando robo del secreto REVELADO: "${type}" (índice: ${index}) de ${opponentName}`
     );
+    console.log("📤 Parámetros enviados al backend:", {
+      game_id: String(gameId),
+      secret_index: Number(index),
+      origin_player: Number(opponentId),
+      destination_player: Number(playerId),
+    });
 
     try {
       const res = await secretService.steal({
         game_id: String(gameId),
         secret_index: Number(index),
-        destination_player: Number(opponentId),
-        origin_player: Number(playerId),
+        origin_player: Number(opponentId),      // ← El rival que tiene el secreto
+        destination_player: Number(playerId),   // ← Tú que lo vas a recibir
       });
       console.log("Respuesta del robo de secreto:", res);
     } catch (err) {
       console.error("Error al robar secreto:", err);
+      alert(`Error al robar secreto: ${err.message || err}`);
     }
 
     setShowConfirmStealSecret(false);
@@ -1775,6 +1934,50 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       return;
     setShowConfirmStealRevealedSecret(true);
   }; 
+
+  // Handlers para "And then there was one more..."
+  const handleSecretSelected = (secret) => {
+    console.log("🎯 Secreto seleccionado para 'And then there was one more':", secret);
+    setSelectedSecretForOneMore(secret);
+    setShowOneMoreSecretModal(false);
+    setShowPlayerSelectionModal(true);
+  };
+
+  const handlePlayerSelected = async (player) => {
+    if (!selectedSecretForOneMore || !player) return;
+
+    console.log("🎯 Jugador destino seleccionado:", player);
+    console.log("📤 Datos completos a enviar:", {
+      secret_card: selectedSecretForOneMore.secretCard,
+      origin_player_id: selectedSecretForOneMore.playerId,
+      target_player_id: player.id,
+      secret_index: selectedSecretForOneMore.index,
+    });
+
+    try {
+      await actions.handleOneMoreSecret(
+        selectedSecretForOneMore.secretCard,
+        player.id,
+        selectedSecretForOneMore.playerId,  // Agregar origin_player_id
+        selectedSecretForOneMore.index       // Agregar secret_index
+      );
+      // Cerrar modales y limpiar estados
+      setShowPlayerSelectionModal(false);
+      setSelectedSecretForOneMore(null);
+      setOneMoreSecretsData(null);
+    } catch (err) {
+      console.error("Error al aplicar 'And then there was one more':", err);
+      alert(`Error al aplicar el efecto de la carta: ${err.message || err}`);
+    }
+  };
+
+  const handleCancelOneMoreSecret = () => {
+    setShowOneMoreSecretModal(false);
+    setShowPlayerSelectionModal(false);
+    setSelectedSecretForOneMore(null);
+    setOneMoreSecretsData(null);
+    actions.setPendingOneMoreSecretCard(null);
+  };
 
   // Wrap original onDescartar to increment discardVersion after success
   const handleDescartar = async () => {
@@ -3404,6 +3607,35 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               pickMode={true}
               onClose={() => actions.setShowDiscardModal(false)}
               onPick={actions.handlePickDiscardCard}
+            />
+          )}
+
+          {/* Modales para "And then there was one more..." */}
+          {showOneMoreSecretModal && oneMoreSecretsData && (
+            <>
+              {console.log("📋 Renderizando OneMoreSecretModal", {
+                show: showOneMoreSecretModal,
+                oneMoreSecretsData,
+                playersListLength: playersList?.length,
+              })}
+              <OneMoreSecretModal
+                show={showOneMoreSecretModal}
+                allPlayersSecrets={oneMoreSecretsData}
+                playersList={playersList}
+                onSelectSecret={handleSecretSelected}
+                onCancel={handleCancelOneMoreSecret}
+              />
+            </>
+          )}
+
+          {showPlayerSelectionModal && selectedSecretForOneMore && (
+            <PlayerSelectionModal
+              show={showPlayerSelectionModal}
+              selectedSecret={selectedSecretForOneMore}
+              playersList={playersList}
+              currentPlayerId={playerId}
+              onSelectPlayer={handlePlayerSelected}
+              onCancel={handleCancelOneMoreSecret}
             />
           )}
         </div>
