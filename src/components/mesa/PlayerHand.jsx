@@ -78,7 +78,7 @@ export default function PlayerHand({
                 margin: "0 4px",
               }}
             >
-              <img
+                <img
                 src={showOwnSecrets ? pickSecretImg(secret) : secretBack}
                 alt={`Secreto ${i + 1}`}
                 width={64}
@@ -89,7 +89,8 @@ export default function PlayerHand({
                     selectedSecretIndex === i
                       ? "0 8px 16px rgba(0,0,0,0.35)"
                       : "0 2px 8px rgba(0,0,0,0.18)",
-                  cursor: onSecretSelect && !isRevealed ? "pointer" : "default",
+                    // permitir seleccionar aunque esté revelado: el jugador debe poder ocultarlo
+                    cursor: onSecretSelect ? "pointer" : "default",
                   transform:
                     selectedSecretIndex === i
                       ? "translateY(-12px) scale(1.05)"
@@ -99,7 +100,7 @@ export default function PlayerHand({
                   opacity: isRevealed ? 0.9 : 1,
                 }}
                 onClick={() => {
-                  if (typeof onSecretSelect === "function" && !isRevealed) {
+                  if (typeof onSecretSelect === "function") {
                     onSecretSelect(i);
                   }
                 }}

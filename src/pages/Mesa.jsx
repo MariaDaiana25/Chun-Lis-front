@@ -462,6 +462,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
 
     WSService.on("secret_revealed", handleSecretRevealed);
+  WSService.on("secret_hidden", handleLoadSecrets);
     WSService.on("murderer_revealed", handleMurdererRevealed);
     WSService.on("game_finished", handleGameFinished);
     WSService.on("draft_updated", handleDraftUpdated);
@@ -475,6 +476,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     // Cleanup
     return () => {
       WSService.off("secret_revealed", handleSecretRevealed);
+        WSService.off("secret_hidden", handleLoadSecrets);
       WSService.off("murderer_revealed", handleMurdererRevealed);
       WSService.off("game_finished", handleGameFinished);
       WSService.off("draft_updated", handleDraftUpdated);
@@ -643,6 +645,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [showConfirmRevealMySecret, setShowConfirmRevealMySecret] =
     useState(false);
 
+  // Modal para ocultar mi propio secreto (nueva funcionalidad)
+  const [showConfirmHideMySecret, setShowConfirmHideMySecret] = useState(false);
+  const [hideMySecretLoading, setHideMySecretLoading] = useState(false);
+
   const handleRevealMySecret = () => {
     if (selectedMySecretIndex === null) return;
     setShowConfirmRevealMySecret(true);
@@ -679,6 +685,69 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setShowConfirmRevealMySecret(false);
     setSelectedMySecretIndex(null);
     loadSecrets();
+  };
+
+  // --- Ocultar mi propio secreto
+  const handleHideMySecret = () => {
+    if (selectedMySecretIndex === null) return;
+    setShowConfirmHideMySecret(true);
+  };
+
+  const handleConfirmHideMySecret = async () => {
+    if (selectedMySecretIndex === null) return;
+
+    const secretToHide = mySecrets[selectedMySecretIndex];
+    setHideMySecretLoading(true);
+    try {
+      const resp = await secretService.hide({
+        game_id: gameId,
+        player_id: playerId,
+        secret: secretToHide,
+      });
+      console.log('Respuesta ocultar mi secreto:', resp);
+
+      // Actualización local: quitar el índice de los revelados
+      setMyRevealedSecretIndexes((prev) => prev.filter((i) => i !== selectedMySecretIndex));
+      // Si el backend devolvió la lista de players actualizada, úsala
+      if (resp && Array.isArray(resp.players)) {
+        setPlayersList(resp.players);
+      }
+
+      // Refrescar secretos locales
+      await loadSecrets();
+
+      // Refrescar lista de jugadores para que los rivales vean el cambio
+      try {
+        const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
+        const res = await fetch(
+          `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
+          { headers: { 'X-Player-Id': String(playerId) } }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          setPlayersList(Array.isArray(data) ? data : []);
+        }
+      } catch (e) {
+        console.warn('No se pudo refrescar lista de jugadores tras ocultar secreto:', e);
+      }
+
+      // Intentar notificar al servidor/vía websocket que ocultamos un secreto
+      try {
+        WSService.send({ event: 'secret_hidden', player_id: playerId, secret_index: selectedMySecretIndex, secret: secretToHide });
+      } catch (e) {
+        // no crítico
+      }
+    } catch (err) {
+      console.error('Error al ocultar mi secreto:', err);
+      // muestra mínima de error
+      try {
+        alert(err?.message || 'No se pudo ocultar el secreto.');
+      } catch {}
+    } finally {
+      setHideMySecretLoading(false);
+      setShowConfirmHideMySecret(false);
+      setSelectedMySecretIndex(null);
+    }
   };
 
   // Revelar secreto específico de un rival (carta seleccionada)
@@ -1102,6 +1171,93 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
+          {/* Modal de confirmación: Ocultar mi secreto (nuevo) */}
+          {showConfirmHideMySecret && (
+            <div
+              onClick={() => setShowConfirmHideMySecret(false)}
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "rgba(0, 0, 0, 0.75)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                zIndex: 150,
+              }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  background: "#2b0a0a",
+                  color: "white",
+                  padding: "30px",
+                  borderRadius: "12px",
+                  border: "2px solid #8b0000",
+                  maxWidth: "500px",
+                  textAlign: "center",
+                  boxShadow: "0 10px 30px rgba(0, 0, 0, 0.5)",
+                }}
+              >
+                <h3
+                  style={{
+                    margin: "0 0 16px 0",
+                    color: "#f0eade",
+                    fontSize: "1.5rem",
+                  }}
+                >
+                  ¿Ocultar tu secreto?
+                </h3>
+                <p
+                  style={{
+                    margin: "0 0 24px 0",
+                    lineHeight: 1.5,
+                    fontSize: "1.1rem",
+                  }}
+                >
+                  ¿Estás seguro de que quieres ocultar tu secreto{' '}
+                  <strong>{mySecrets[selectedMySecretIndex]}</strong>?
+                </p>
+                <div
+                  style={{ display: "flex", gap: 16, justifyContent: "center" }}
+                >
+                  <button
+                    onClick={handleConfirmHideMySecret}
+                    disabled={hideMySecretLoading}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#8b0000",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                  >
+                    {hideMySecretLoading ? 'Ocultando...' : 'Sí, ocultar'}
+                  </button>
+                  <button
+                    onClick={() => setShowConfirmHideMySecret(false)}
+                    style={{
+                      padding: "12px 24px",
+                      background: "#6c757d",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "8px",
+                      cursor: "pointer",
+                      fontWeight: 600,
+                      fontSize: "1rem",
+                      transition: "all 0.2s",
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Contenedor de botones flotantes */}
           {(selectedMySecretIndex !== null ||
             selectedOpponentSecretData || // Usamos la nueva variable
@@ -1117,36 +1273,58 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 zIndex: 1000,
               }}
             >
-              {/* Botón: Revelar mi Secreto (se queda igual) */}
+              {/* Botón: Revelar u Ocultar mi Secreto (según estado) */}
               {selectedMySecretIndex !== null && (
-                <button
-                  onClick={handleRevealMySecret}
-                  style={{
-                    padding: "10px 18px",
-                    background: "linear-gradient(135deg, #1e88e5, #1565c0)",
-                    color: "white",
-                    border: "2px solid rgba(30, 136, 229, 0.5)",
-                    borderRadius: "10px",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                    fontWeight: 600,
-                    boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
-                    transition: "all 0.2s",
-                    whiteSpace: "nowrap",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.transform = "translateY(-2px)";
-                    e.currentTarget.style.boxShadow =
-                      "0 6px 16px rgba(30, 136, 229, 0.6)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.transform = "translateY(0)";
-                    e.currentTarget.style.boxShadow =
-                      "0 4px 12px rgba(30, 136, 229, 0.4)";
-                  }}
-                >
-                  Revelar mi Secreto
-                </button>
+                (myRevealedSecretIndexes || []).includes(selectedMySecretIndex) ? (
+                  <button
+                    onClick={handleHideMySecret}
+                    disabled={hideMySecretLoading}
+                    style={{
+                      padding: "10px 18px",
+                      background: "linear-gradient(135deg, #8b0000, #5c0000)", // rojo para ocultar
+                      color: "white",
+                      border: "2px solid rgba(139, 0, 0, 0.5)",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(139, 0, 0, 0.4)",
+                      transition: "all 0.2s",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {hideMySecretLoading ? 'Ocultando...' : 'Ocultar mi Secreto'}
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleRevealMySecret}
+                    style={{
+                      padding: "10px 18px",
+                      background: "linear-gradient(135deg, #1e88e5, #1565c0)",
+                      color: "white",
+                      border: "2px solid rgba(30, 136, 229, 0.5)",
+                      borderRadius: "10px",
+                      cursor: "pointer",
+                      fontSize: "14px",
+                      fontWeight: 600,
+                      boxShadow: "0 4px 12px rgba(30, 136, 229, 0.4)",
+                      transition: "all 0.2s",
+                      whiteSpace: "nowrap",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.transform = "translateY(-2px)";
+                      e.currentTarget.style.boxShadow =
+                        "0 6px 16px rgba(30, 136, 229, 0.6)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.transform = "translateY(0)";
+                      e.currentTarget.style.boxShadow =
+                        "0 4px 12px rgba(30, 136, 229, 0.4)";
+                    }}
+                  >
+                    Revelar mi Secreto
+                  </button>
+                )
               )}
 
               {/* Botón: Revelar Secreto de Rival (SI NO está revelado) */}
