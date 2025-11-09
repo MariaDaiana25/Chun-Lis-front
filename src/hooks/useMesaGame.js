@@ -898,7 +898,7 @@ export function useMesaGame({ gameId, playerId }) {
 
     // IMPORTANTE: Revisa que los nombres aquí sean EXACTOS
     const eventNames = [
-      "Card trade",
+      "Card Trade",
       "Another victim",
       "Look into the ashes",
       "Dead card folly",
@@ -937,7 +937,7 @@ export function useMesaGame({ gameId, playerId }) {
     console.log("Nombre de la carta:", cardName);
 
     // Lógica para cartas que necesitan un oponente
-    if (cardName === "Card trade" || cardName === "Another victim") {
+    if (cardName === "Card Trade" || cardName === "Another Victim") {
       console.log(`Es '${cardName}', necesita oponente.`);
       console.log("Valor de selectedOpponentId:", selectedOpponentId);
       
