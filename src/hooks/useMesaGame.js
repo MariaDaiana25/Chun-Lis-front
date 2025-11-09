@@ -1511,9 +1511,11 @@ function showCardPickerModal(hand = []) {
       toggleDraftSelect,
       toggleSelected,
       refreshPlayedSets,
+      refreshTurnInfo,
       onAddCardSet,
       addSpecificCardToSet, // Nueva función para agregar carta específica
       setDraftCards,
+      loadDraftCards,
       loadAllPlayersSecrets,
       loadSecrets,
       loadCards, // Exportar loadCards para recargar la mano manualmente

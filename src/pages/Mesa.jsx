@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
 
@@ -89,7 +89,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onAddCardSet,
     addSpecificCardToSet, // Nueva función
     refreshPlayedSets,
+    refreshTurnInfo,
     setDraftCards,
+    loadDraftCards,
     loadAllPlayersSecrets,
     loadSecrets,
     loadCards,
@@ -306,42 +308,71 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     loadAndOpenModal();
   }, [state.pendingOneMoreSecretCard, gameId, showOneMoreSecretModal]);
 
-  // Cargar lista de jugadores y refrescar periódicamente
-  useEffect(() => {
-    if (!gameId) return;
-    let cancelled = false;
-    const loadPlayers = async () => {
+  // Función para cargar lista de jugadores (useCallback para poder usarla en handlers de WebSocket)
+  const loadPlayers = useCallback(async () => {
+    try {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+      const res = await fetch(
+        `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
+        {
+          headers: { "X-Player-Id": String(playerId) },
+        }
+      );
+      if (!res.ok) {
+        setPlayersList([]);
+        return;
+      }
+      const data = await res.json();
+      setPlayersList(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.warn("No se pudieron cargar players:", e);
+      setPlayersList([]);
+    }
+  }, [gameId, playerId]);
+
+  // Función para recargar TODOS los secretos (propios + rivales) en tiempo real
+  const reloadAllSecrets = useCallback(async () => {
+    console.log("🔄 Recargando todos los secretos...");
+    
+    // Recargar secretos propios
+    await loadSecrets();
+    
+    // Recargar lista de jugadores para actualizar contadores
+    await loadPlayers();
+    
+    // Si el jugador es asesino o cómplice, recargar secretos de todos
+    if (myRole === "murderer" || myRole === "accomplice") {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
       try {
-        const baseUrl =
-          import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
         const res = await fetch(
           `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
           {
             headers: { "X-Player-Id": String(playerId) },
           }
         );
-        if (!res.ok) {
-          setPlayersList([]);
-          return;
-        }
-        const data = await res.json();
-        if (!cancelled) {
-          setPlayersList(Array.isArray(data) ? data : []);
+        if (res.ok) {
+          const players = await res.json();
+          await loadAllPlayersSecrets(players, true); // force reload
         }
       } catch (e) {
-        console.warn("No se pudieron cargar players:", e);
-        if (!cancelled) setPlayersList([]);
+        console.warn("No se pudieron recargar secretos de todos los jugadores:", e);
       }
-    };
+    }
+    
+    console.log("✅ Todos los secretos recargados");
+  }, [gameId, playerId, myRole, loadSecrets, loadPlayers, loadAllPlayersSecrets]);
 
+  // Cargar lista de jugadores y refrescar periódicamente
+  useEffect(() => {
+    if (!gameId) return;
+    
     loadPlayers();
     // Aumentar intervalo a 10 segundos para reducir carga
     const id = setInterval(loadPlayers, 10000);
     return () => {
-      cancelled = true;
       clearInterval(id);
     };
-  }, [gameId, playerId]);
+  }, [gameId, loadPlayers]);
 
   // Cargar secretos de todos los jugadores solo UNA VEZ cuando se detecta el rol
   useEffect(() => {
@@ -663,32 +694,85 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setRevealNotification(null);
     };
 
+    // Escuchar evento de fin de turno
+    const handleTurnEnded = async (data) => {
+      console.log("🔄 Evento turn_ended recibido:", data);
+      
+      // Actualizar información del turno actual
+      await refreshTurnInfo();
+      
+      // Recargar los sets jugados para todos los jugadores
+      await refreshPlayedSets();
+      
+      // Recargar el draft para sincronizar
+      await loadDraftCards();
+      
+      // Recargar la mano del jugador para sincronizar
+      await loadCards();
+      
+      // Recargar secretos (propios y rivales)
+      await reloadAllSecrets();
+      
+      // Mostrar notificación visual si el jugador actual terminó su turno
+      if (data.previous_player && String(data.previous_player) === localStorage.getItem("player_name")) {
+        setShowTurnEnded(true);
+        setTimeout(() => setShowTurnEnded(false), 2500);
+      }
+      
+      // Mostrar notificación para todos de quién es el turno actual
+      if (data.current_player) {
+        console.log(`🎯 Turno actual: ${data.current_player}`);
+      }
+    };
+
     // Escuchar actualizaciones del draft por WebSocket
-    const handleDraftUpdated = (data) => {
+    const handleDraftUpdated = async (data) => {
+      console.log("📦 Draft actualizado:", data);
       if (data.draft) {
         const normalized = normalizeCards(data.draft);
         setDraftCards(normalized);
+      } else {
+        // Si no viene el draft en el evento, recargarlo
+        await loadDraftCards();
       }
     };
 
     // Escuchar actualizaciones de sets jugados por WebSocket
-    const handleSetUpdated = (data) => {
-      refreshPlayedSets();
+    const handleSetUpdated = async (data) => {
+      console.log("🎴 Set actualizado/jugado:", data);
+      await refreshPlayedSets();
+      // También recargar la mano por si cambió
+      await loadCards();
+      // Recargar secretos por si cambiaron con el set
+      await reloadAllSecrets();
     };
 
     // Escuchar cuando se roba un set
-    const handleSetStolen = (data) => {
-      refreshPlayedSets();
+    const handleSetStolen = async (data) => {
+      console.log("🎭 Set robado:", data);
+      await refreshPlayedSets();
+      // Recargar la mano por si cambió
+      await loadCards();
+      // Recargar secretos por si cambiaron con el robo
+      await reloadAllSecrets();
     };
 
     // Escuchar cuando se descartan cartas
-    const handleDiscardCards = (data) => {
+    const handleDiscardCards = async (data) => {
+      console.log("🗑️ Cartas descartadas:", data);
       // Incrementar discardVersion para que TableCenter recargue las cartas descartadas
       setDiscardVersion((v) => v + 1);
+      // Recargar la mano por si cambió
+      await loadCards();
+      // Recargar secretos por si se descartaron cartas especiales
+      await reloadAllSecrets();
     };
 
-    const handleLoadSecrets = (data) => {
-      loadSecrets();
+    const handleLoadSecrets = async (data) => {
+      console.log("🔐 Actualización de secretos (robo/cambio):", data);
+      
+      // Usar la función centralizada para recargar todos los secretos
+      await reloadAllSecrets();
     };
 
     // Escuchar solicitud de revelación de detective
@@ -749,7 +833,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         }
       }
       
-      // Actualizar el jugador en la lista
+      // Actualizar el jugador en la lista (optimistic update)
       setPlayersList((prevList) => {
         return prevList.map((p) => {
           if (p.name === data.player_name || String(p.id) === String(data.player_id)) {
@@ -758,6 +842,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           return p;
         });
       });
+      
+      // Recargar lista completa desde el servidor para sincronizar
+      await loadPlayers();
       
       // Mostrar notificación visual
       setRevealNotification({
@@ -812,41 +899,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         JSON.stringify(data, null, 2)
       );
 
-      // El efecto viene en data.effect
-      const effect = data.effect || data.effect_applied || {};
-      const targetPlayerId = effect.target_player_id;
-      const sourcePlayerId = effect.source_player_id;
-
-      console.log("🔍 Jugador actual:", playerId);
-      console.log("📍 Target player:", targetPlayerId);
-      console.log("📍 Source player:", sourcePlayerId);
-
-      const isTargetPlayer = Number(targetPlayerId) === Number(playerId);
-      const isSourcePlayer = Number(sourcePlayerId) === Number(playerId);
-
-      // Forzar múltiples recargas en paralelo para velocidad
-      const reloadPromises = [];
-
-      // TODOS los jugadores deben recargar la lista de jugadores (contadores)
-      reloadPromises.push(loadPlayers());
-
-      // Si eres el jugador involucrado (origen o destino), recargar tus secretos inmediatamente
-      if (isTargetPlayer || isSourcePlayer) {
-        console.log(
-          isTargetPlayer
-            ? "🎯 Eres el jugador destino - recargando secretos"
-            : "📤 Eres el jugador origen - recargando secretos"
-        );
-        reloadPromises.push(actions.loadSecrets());
-      }
-
-      // Recargar secretos de todos los jugadores para los modales
-      if (playersList && playersList.length > 0) {
-        reloadPromises.push(loadAllPlayersSecrets(playersList, true));
-      }
-
-      // Ejecutar todas las recargas en paralelo para máxima velocidad
-      await Promise.all(reloadPromises);
+      // Usar la función centralizada para recargar todos los secretos
+      await reloadAllSecrets();
+      
       console.log("✅ Actualización completa de secretos");
     };
 
@@ -868,6 +923,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("social_disgrace", handleSocialDisgrace);
     WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
     WSService.on("game_finished", handleGameFinished);
+    WSService.on("turn_ended", handleTurnEnded);
     WSService.on("draft_updated", handleDraftUpdated);
     WSService.on("set_played", handleSetUpdated);
     WSService.on("set_added_to", handleSetUpdated);
@@ -875,8 +931,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("set_stolen", handleSetStolen);
     WSService.on("discard_cards", handleDiscardCards);
     WSService.on("player_update", handleLoadSecrets);
-    WSService.on("social_disgrace", handleSocialDisgrace);
-    WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
     WSService.on("event_played", handleEventPlayed);
 
     // Cleanup
@@ -888,6 +942,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("social_disgrace", handleSocialDisgrace);
       WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
       WSService.off("game_finished", handleGameFinished);
+      WSService.off("turn_ended", handleTurnEnded);
       WSService.off("draft_updated", handleDraftUpdated);
       WSService.off("set_played", handleSetUpdated);
       WSService.off("set_added_to", handleSetUpdated);
@@ -895,11 +950,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("set_stolen", handleSetStolen);
       WSService.off("discard_cards", handleDiscardCards);
       WSService.off("player_update", handleLoadSecrets);
-      WSService.off("social_disgrace", handleSocialDisgrace);
-      WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
       WSService.off("event_played", handleEventPlayed);
     };
-  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
+  }, [gameId, playerId, refreshPlayedSets, refreshTurnInfo, loadDraftCards, loadCards, loadSecrets, loadAllPlayersSecrets, loadPlayers, reloadAllSecrets, myRole, setDraftCards, normalizeCards]);
 
   const toggle = (uid) =>
     setSelected((prev) =>
