@@ -2,23 +2,52 @@ import React, { useState, useEffect, useCallback } from 'react';
 import secretBack from '../assets/cards/06-secret_back.png';
 import secretMurderer from '../assets/cards/03-secret_murderer.png';
 import secretAccomplice from '../assets/cards/04-secret_accomplice.png';
+// --- IMÁGENES AÑADIDAS ---
+import secretGolden from '../assets/cards/05-secret_front.png'; 
+import secretNormal from '../assets/cards/06-secret_back.png'; 
 
 /**
  * Componente SecretsManager
  * Muestra los secretos del jugador (ocultos y revelados) y permite ocultarlos
- * 
- * Props:
+ * * Props:
  * - gameId: ID de la partida
  * - playerId: ID del jugador
  * - onClose: función para cerrar el modal
  * - revealRequestFrom: objeto con {requesterId, requesterName} si hay solicitud pendiente
  * - onRevealRequestComplete: función para limpiar la solicitud después de revelar
+ * * --- Props Modo Selección ---
+ * - isSelectionMode: bool, si es true, renderiza solo la cuadrícula de selección
+ * - onSecretSelect: func, se llama con (index) al seleccionar un secreto
+ * - secrets: (renombrado a propSecrets) array de strings con los nombres de los secretos
+ * - revealedIndexes: (renombrado a propRevealedIndexes) array de números
+ * * --- Props Modo Asesino ---
+ * - isMurdererMode: bool, si es true, renderiza el panel de asesino
+ * - myRole: string ("murderer" o "accomplice")
+ * - allPlayersSecrets: objeto { playerId: [secrets] }
+ * - onStealSecret: func, se llama para robar un secreto
  */
-export default function SecretsManager({ gameId, playerId, onClose, revealRequestFrom, onRevealRequestComplete }) {
-  const [secrets, setSecrets] = useState({
-    hidden: [],
-    revealed: []
-  });
+export default function SecretsManager({ 
+  gameId,
+  playerId,
+  onClose,
+  revealRequestFrom,
+  onRevealRequestComplete,
+
+  // --- Props Modo Selección ---
+  isSelectionMode = false,
+  onSecretSelect,
+  secrets: propSecrets, // Renombrado para evitar colisión
+  revealedIndexes: propRevealedIndexes, // Renombrado
+  
+  // --- Props Modo Asesino ---
+  isMurdererMode = false,
+  myRole,
+  allPlayersSecrets = {},
+  onStealSecret,
+  }) {
+    
+  // El estado se llama 'secrets', no 'internalSecrets', para coincidir con tu código
+  const [secrets, setSecrets] = useState({ hidden: [], revealed: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [hideLoading, setHideLoading] = useState(null);
@@ -63,6 +92,7 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
       
       const revealedSecrets = currentPlayer?.revealed_secrets?.[String(playerId)] || [];
       
+      // Tu código usa 'setSecrets', lo cual es correcto
       setSecrets({
         hidden: Array.isArray(hiddenData?.secrets) ? hiddenData.secrets : [],
         revealed: Array.isArray(revealedSecrets) ? revealedSecrets : []
@@ -75,9 +105,13 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
     }
   }, [gameId, playerId]);
 
+  // --- ¡ARREGLO CRÍTICO! ---
+  // Solo cargar secretos si NO estamos en modo selección
   useEffect(() => {
-    loadSecrets();
-  }, [loadSecrets]);
+    if (!isSelectionMode) {
+      loadSecrets();
+    }
+  }, [loadSecrets, isSelectionMode]); // <- Añadir isSelectionMode
 
   // Ocultar un secreto revelado
   const handleHideSecret = async (secret) => {
@@ -137,15 +171,25 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
     return !specialSecrets.includes(secret);
   };
 
-  //  Obtener imagen del secreto
+  // --- ¡FUNCIÓN ACTUALIZADA! ---
+  // Obtener imagen del secreto
   const getSecretImage = (secret) => {
-    if (secret === "You're the Murderer!!") {
+    const secretName = typeof secret === 'string' ? secret : secret?.name || '';
+
+    if (secretName.includes("Murderer") || secretName.includes("Asesino")) {
       return secretMurderer;
     }
-    if (secret === "You're the Accomplice!" || secret === "You're the Accomplice!!") {
+    if (secretName.includes("Accomplice") || secretName.includes("Cómplice")) {
       return secretAccomplice;
     }
-    // Para "Secret" u otros secretos normales
+    if (secretName.includes("Golden") || secretName.includes("Dorado")) {
+      return secretGolden;
+    }
+    // Si el nombre existe y no es uno de los de arriba, es un secreto normal REVELADO
+    if (secretName) { 
+      return secretNormal; 
+    }
+    // Fallback para cualquier cosa sin nombre (debería ser solo el dorso)
     return secretBack;
   };
 
@@ -194,7 +238,7 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
                       }}
                     >
                       <img
-                        src={getSecretImage(secret.name)} // Usar la función existente
+                        src={getSecretImage(secret.name)} // Usar la función actualizada
                         alt={secret.name}
                         style={{
                           ...cardImageStyle,
@@ -221,13 +265,9 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
                         </span>
                       </p>
 
-                      {/* ================================================
-                        AQUÍ ESTÁ LA LÓGICA QUE PEDISTE
-                        ================================================
-                      */}
                       <button
                         style={{
-                          ...hideButtonStyle, // Reusar el estilo del botón
+                          ...hideButtonStyle, 
                           opacity:
                             !secret.is_revealed ||
                             Number(pId) === Number(playerId)
@@ -244,9 +284,6 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
                               ? '#555'
                               : 'linear-gradient(135deg, #004d00, #002a00)', // Un color verde para robar
                         }}
-                        // Deshabilitamos el botón si:
-                        // 1. El secreto NO está revelado
-                        // 2. El secreto es nuestro
                         disabled={
                           !secret.is_revealed || Number(pId) === Number(playerId)
                         }
@@ -258,7 +295,6 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
                             : `Robar ${secret.name}`
                         }
                         onClick={() => {
-                          // 'onStealSecret' es la función de Mesa.jsx
                           onStealSecret(pId, secret.id);
                         }}
                       >
@@ -291,6 +327,14 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
     // Este es tu JSX original
     return (
       <>
+        {/* Solicitud de revelación */}
+        {revealRequestFrom && (
+           <div style={{...errorStyle, background: 'rgba(233, 30, 99, 0.2)', color: '#f06292', marginBottom: '24px'}}>
+             ¡{revealRequestFrom.requesterName} te ha solicitado revelar un secreto!
+             Debes seleccionar un secreto de tu lista de "Ocultos".
+           </div>
+        )}
+        
         {/* Secretos Ocultos */}
         <div style={sectionStyle}>
           <h3 style={sectionTitleStyle}>
@@ -301,9 +345,26 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
               <p style={emptyTextStyle}>No tienes secretos ocultos</p>
             ) : (
               secrets.hidden.map((secret, idx) => (
-                <div key={idx} style={cardWrapperStyle}>
+                <div 
+                  key={idx} 
+                  style={{
+                    ...cardWrapperStyle, 
+                    // Estilo condicional para solicitud de revelación
+                    cursor: revealRequestFrom ? 'pointer' : 'default',
+                    border: revealRequestFrom ? '2px dashed #f06292' : '1px solid rgba(255, 255, 255, 0.1)',
+                    opacity: revealRequestFrom && selectedSecretForReveal && selectedSecretForReveal.name !== secret ? 0.5 : 1,
+                    transform: selectedSecretForReveal && selectedSecretForReveal.name === secret ? 'scale(1.05)' : 'scale(1)',
+                  }}
+                  onClick={() => {
+                    if (revealRequestFrom) {
+                      // Asumimos que 'secret' es solo un string. Necesitamos un índice.
+                      // ¡IMPORTANTE! Esto asume que el backend espera el NOMBRE del secreto
+                      setSelectedSecretForReveal({ name: secret, index: idx });
+                    }
+                  }}
+                >
                   <img
-                    src={getSecretImage(secret)}
+                    src={getSecretImage(secret)} // Esto mostrará el dorso
                     alt="Secreto oculto"
                     style={cardImageStyle}
                   />
@@ -326,7 +387,7 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
               secrets.revealed.map((secret, idx) => (
                 <div key={idx} style={cardWrapperStyle}>
                   <img
-                    src={getSecretImage(secret)}
+                    src={getSecretImage(secret)} // Esto mostrará la imagen real
                     alt={secret}
                     style={cardImageStyle}
                   />
@@ -352,6 +413,85 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
     );
   };
 
+  // Esta es la función de mi sugerencia, que has incluido
+  const renderSecretCard = ({ name, index, isRevealed, isSelectable, onClick }) => {
+    // Usamos la función 'getSecretImage' actualizada
+    const cardImage = isRevealed ? getSecretImage(name) : secretBack;
+    
+    const baseCardStyle = {
+      ...secretCardStyle, // Estilo nuevo (definido abajo)
+      opacity: isSelectable ? 1 : 0.6,
+      cursor: isSelectable ? 'pointer' : 'not-allowed',
+      border: '3px solid transparent',
+      transition: 'all 0.2s ease',
+    };
+
+    const hoverStyle = isSelectable ? {
+      transform: 'scale(1.05)',
+      borderColor: '#3498db',
+    } : {};
+
+    return (
+      <div
+        key={index}
+        style={secretCardContainerStyle} // Estilo nuevo (definido abajo)
+        onClick={isSelectable ? onClick : undefined}
+      >
+        <div
+          className="secret-card-visual"
+          style={baseCardStyle}
+          onMouseEnter={(e) => Object.assign(e.currentTarget.style, hoverStyle)}
+          onMouseLeave={(e) => Object.assign(e.currentTarget.style, baseCardStyle)}
+        >
+          <img
+            src={cardImage}
+            alt={isRevealed ? name : "Secreto Oculto"}
+            style={cardImageStyle} // Reutiliza tu estilo
+          />
+          <span style={secretNameStyle}> {/* Estilo nuevo (definido abajo) */}
+            {isRevealed ? name : "Secreto Oculto"}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  // --- RENDERIZADO CONDICIONAL PRINCIPAL ---
+
+  // --- MODO SELECCIÓN ---
+  // Si 'isSelectionMode' es true, renderiza SOLO la cuadrícula
+  // y no el modal completo.
+  if (isSelectionMode) {
+    if (!propSecrets) {
+      return <div>Error: No se proporcionaron secretos.</div>;
+    }
+
+    const revealedSet = new Set(propRevealedIndexes || []);
+
+    return (
+      <div style={gridStyle}> {/* Estilo nuevo (definido abajo) */}
+        {propSecrets.map((secretName, index) => {
+          const isRevealed = revealedSet.has(index);
+          const isSelectable = !isRevealed; // Solo puedes revelar un secreto NO revelado
+
+          return renderSecretCard({
+            name: secretName,
+            index: index,
+            isRevealed: isRevealed,
+            isSelectable: isSelectable,
+            onClick: () => {
+              if (onSecretSelect) {
+                onSecretSelect(index);
+              }
+            },
+          });
+        })}
+      </div>
+    );
+  }
+
+  // --- MODO MODAL (Default) ---
+  // Este es tu return original
   return (
     <>
       <div style={overlayStyle} onClick={onClose}>
@@ -372,6 +512,19 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
           </div>
 
           <div style={footerStyle}>
+            {/* Botón condicional para revelar secreto solicitado */}
+            {revealRequestFrom && selectedSecretForReveal && (
+              <button 
+                onClick={() => {
+                  // Llama a la función de 'Mesa.jsx' para completar la solicitud
+                  onRevealRequestComplete(selectedSecretForReveal.name, selectedSecretForReveal.index);
+                  setSelectedSecretForReveal(null);
+                }} 
+                style={{...primaryButtonStyle, background: '#e91e63', marginRight: 'auto'}}
+              >
+                Revelar Secreto Seleccionado
+              </button>
+            )}
             <button onClick={onClose} style={secondaryButtonStyle}>
               Cerrar
             </button>
@@ -412,7 +565,10 @@ export default function SecretsManager({ gameId, playerId, onClose, revealReques
   );
 }
 
-// Estilos (sin cambios)
+// --- ESTILOS ---
+// (Tus estilos originales + los nuevos estilos para el modo selección)
+
+// Tus estilos (sin cambios)
 const overlayStyle = {
   position: 'fixed',
   inset: 0,
@@ -621,4 +777,46 @@ const confirmButtonStyle = {
   borderRadius: '8px',
   cursor: 'pointer',
   fontWeight: 600
+};
+
+// --- NUEVOS ESTILOS (Para Modo Selección) ---
+
+const gridStyle = {
+  display: 'flex',
+  flexWrap: 'wrap',
+  justifyContent: 'center',
+  gap: '16px'
+};
+
+const secretCardContainerStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: '8px',
+};
+
+const secretCardStyle = {
+  width: '120px',
+  height: '170px',
+  borderRadius: '10px',
+  background: '#333',
+  position: 'relative',
+  overflow: 'hidden',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  border: '3px solid transparent', 
+};
+
+const secretNameStyle = {
+  position: 'absolute',
+  bottom: '8px',
+  left: '0',
+  right: '0',
+  color: 'white',
+  fontWeight: 600,
+  fontSize: '14px',
+  textAlign: 'center',
+  padding: '0 4px',
+  textShadow: '0 0 4px rgba(0,0,0,0.8)'
 };

@@ -24,6 +24,7 @@ import WSService from "../services/WSService.js";
 import DiscardModal from "../components/mesa/DiscardModal.jsx";
 import OneMoreSecretModal from "../components/mesa/OneMoreSecretModal.jsx";
 import PlayerSelectionModal from "../components/mesa/PlayerSelectionModal.jsx";
+import PointSuspicionVoteModal from "../components/PointSuspicionVoteModal.jsx";
 import DeadCardFollyModal from "../components/mesa/DeadCardFollyModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
@@ -180,6 +181,26 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [deadCardFollyDirection, setDeadCardFollyDirection] = useState(null); // "left" | "right"
   const [selectedCardForDeadCardFolly, setSelectedCardForDeadCardFolly] = useState(null); // índice de carta seleccionada
 
+  // ¿Está el modal de votación abierto?
+  const [isVoting, setIsVoting] = useState(false);
+  // ¿Quién (ID) jugó la carta?
+  const [eventOwnerId, setEventOwnerId] = useState(null); 
+  // ¿Quién (Nombre) jugó la carta? (para UI)
+  const [eventPlayerName, setEventPlayerName] = useState("");
+  // ¿Quién (ID) es el sospechoso designado?
+  const [suspectId, setSuspectId] = useState(null);
+  // ¿Soy yo el sospechoso?
+  const [amISuspect, setAmISuspect] = useState(false);
+  // ¿Modal para que yo (sospechoso) elija un secreto?
+  const [showSecretRevealModal, setShowSecretRevealModal] = useState(false);
+  // Mensaje para los que están esperando
+  const [waitMessage, setWaitMessage] = useState("");
+  // ¿Ya voté en la votación actual?
+  const [hasVoted, setHasVoted] = useState(false);
+  // Progreso de votación (recibidos / total)
+  const [votingProgress, setVotingProgress] = useState(null); // { received, total }
+
+
   // Hook para manejar efectos de detectives
   const {
     pendingEffect,
@@ -213,6 +234,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [showOneMoreSecretModal, setShowOneMoreSecretModal] = useState(false);
   const [showPlayerSelectionModal, setShowPlayerSelectionModal] =
     useState(false);
+  // Flag para evitar reabrir el modal mientras procesamos la petición al backend
+  const [processingOneMore, setProcessingOneMore] = useState(false);
   const [selectedSecretForOneMore, setSelectedSecretForOneMore] =
     useState(null);
   const [oneMoreSecretsData, setOneMoreSecretsData] = useState(null); // Secretos cargados específicamente para este modal
@@ -259,7 +282,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     );
 
     const loadAndOpenModal = async () => {
-      if (state.pendingOneMoreSecretCard && !showOneMoreSecretModal) {
+      if (state.pendingOneMoreSecretCard && !showOneMoreSecretModal && !processingOneMore) {
         console.log("✅ Detectada carta One More Secret, cargando secretos...");
         // Cargar secretos directamente desde el endpoint
         try {
@@ -430,8 +453,40 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de secreto revelado
     const handleSecretRevealed = (data) => {
-      // Limpiar mensaje de espera si el jugador actual envió la solicitud
-      setWaitingRevealMessage(null);
+      // NO mostrar mensaje si viene de Point your Suspicions (ya se maneja en completed)
+      // Detectamos esto si suspectId está activo (indica que viene de PYS)
+      if (suspectId) {
+        console.log("🎯 Secreto revelado desde Point your Suspicions - mensaje ya mostrado");
+        // Solo limpiar el suspectId para resetear estado
+        setTimeout(() => {
+          setSuspectId(null);
+        }, 2000);
+        
+        // Actualizar índices revelados si soy yo
+        if (String(data.target_player_id) === String(playerId)) {
+          setMyRevealedSecretIndexes((prev) => {
+            if (!prev.includes(data.secret_index)) {
+              return [...prev, data.secret_index];
+            }
+            return prev;
+          });
+        }
+        
+        // No mostrar mensaje duplicado
+        return;
+      }
+      
+      // Mostrar mensaje de revelación con el nombre del jugador (solo para otros casos)
+      const revealer = playersList.find(p => String(p.id) === String(data.target_player_id));
+      const revealerName = revealer?.name || `Jugador ${data.target_player_id}`;
+      
+      // Mostrar mensaje de confirmación brevemente
+      setWaitingRevealMessage(`${revealerName} ha revelado un secreto`);
+      
+      // Limpiar mensaje después de 3 segundos
+      setTimeout(() => {
+        setWaitingRevealMessage(null);
+      }, 5000);
       
       // Si había bonus de Satterthwaite + Wildcard activo, mostrar mensaje
       if (satterthwaiteBonus) {
@@ -967,6 +1022,23 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         await handleSecretMoved(data);
       }
 
+        const cardName = data.event_card_name;
+      // Normalizar: algunos broadcasts usan 'effect' y otros 'effect_applied'
+      const effect = data.effect || data.effect_applied || {};
+      const phase = effect?.phase;
+
+      if (cardName === "Point your Suspicions") {
+        // Guardamos quién inició el evento
+        // Intentamos leer player info desde distintos campos según el servidor
+        const ownerId = data.player_id ?? data.playerId ?? effect?.player_id ?? effect?.playerId;
+        const ownerName = data.player_name ?? data.playerName ?? effect?.player_name ?? effect?.playerName ?? "";
+        console.log(`GUARDANDO 'eventOwnerId' para la Fase 4: ${ownerId}`);
+        setEventOwnerId(ownerId);
+        setEventPlayerName(ownerName);
+
+      }
+      // Aquí se pueden agregar handlers para otros eventos específicos si es necesario
+
       // 💀 Dead Card Folly - Fase de selección de dirección
       if (data.event_card_name === "Dead Card Folly" && data.effect?.phase === "selecting_cards") {
         console.log("💀 Dead Card Folly - Fase de selección de cartas iniciada");
@@ -1076,6 +1148,55 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       console.log("✅ Secreto ocultado correctamente - actualización de estado completa");
     };
 
+    // ========== POINT YOUR SUSPICIONS - ESTILO DEAD CARD FOLLY ==========
+    const handlePointYourSuspicionsVotingStarted = (data) => {
+      console.log("🎯 Point your Suspicions - Votación iniciada:", data);
+      console.log("🎯 Jugador que jugó la carta:", data.card_player_id);
+      console.log("🎯 Jugadores disponibles:", data.available_players);
+      
+      // Activar modal de votación para TODOS los jugadores
+      setIsVoting(true);
+      setSuspectId(null);
+      setShowSecretRevealModal(false);
+      
+      // Mostrar mensaje informativo
+      setWaitingRevealMessage(`${data.player_name} jugó Point your Suspicions. Todos deben votar por un sospechoso`);
+      
+      setTimeout(() => {
+        setWaitingRevealMessage(null);
+      }, 5000);
+    };
+
+    const handlePointYourSuspicionsCompleted = async (data) => {
+      console.log("🎯✅ Point your Suspicions completado:", data);
+      const designatedSuspectId = data.suspect_id.toString();
+      const suspectName = data.suspect_name || `Jugador ${designatedSuspectId}`;
+      
+      // Cerrar modal de votación
+      setIsVoting(false);
+      setSuspectId(designatedSuspectId);
+      
+      if (designatedSuspectId === playerId) {
+        // ¡Soy el sospechoso! - Abrir modal de secretos
+        console.log("🎯 ¡Soy el sospechoso!");
+        setShowSecretRevealModal(true);
+      } else {
+        // No soy el sospechoso, solo espero
+        console.log("🎯 Esperando que el sospechoso revele...");
+        setWaitingRevealMessage(`Esperando que ${suspectName} revele un secreto...`);
+      }
+    };
+    
+    // --- MANEJADOR DE REVELACIÓN (SOSPECHOSO -> OWNER) ---
+    const handleSubmitReveal = (message) => {
+      // ¿Esta revelación es para mí? (¿Soy yo el Event Owner?)
+      if (message.target_player_id === playerId && eventOwnerId === playerId) {
+        console.log(`Recibida elección de secreto de ${message.suspect_id}`);
+        // El Event Owner hace la llamada final a la API
+        actions.handleEventReveal(message.suspect_id, message.secret_index);
+      }
+    };
+
     WSService.on("secret_revealed", handleSecretRevealed);
     WSService.on("secret_hidden", handleSecretHidden);
     WSService.on("murderer_revealed", handleMurdererRevealed);
@@ -1095,6 +1216,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("event_played", handleEventPlayed);
     WSService.on("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
     WSService.on("dead_card_folly_completed", handleDeadCardFollyCompleted);
+    WSService.on("point_your_suspicions_voting_started", handlePointYourSuspicionsVotingStarted);
+    WSService.on("point_your_suspicions_completed", handlePointYourSuspicionsCompleted);
+    WSService.on("submit_reveal", handleSubmitReveal);   // ¡Nuevo listener!
 
     // Cleanup
     return () => {
@@ -1117,8 +1241,51 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("event_played", handleEventPlayed);
       WSService.off("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
       WSService.off("dead_card_folly_completed", handleDeadCardFollyCompleted);
+      WSService.off("point_your_suspicions_voting_started", handlePointYourSuspicionsVotingStarted);
+      WSService.off("point_your_suspicions_completed", handlePointYourSuspicionsCompleted);
+      WSService.off("submit_reveal", handleSubmitReveal);
     };
-  }, [gameId, playerId, refreshPlayedSets, refreshTurnInfo, loadDraftCards, loadCards, loadSecrets, loadAllPlayersSecrets, loadPlayers, reloadAllSecrets, myRole, setDraftCards, normalizeCards]);
+  }, [gameId, playerId, refreshPlayedSets, refreshTurnInfo, loadDraftCards, loadCards, loadSecrets,
+    loadAllPlayersSecrets, loadPlayers, reloadAllSecrets, myRole, setDraftCards, normalizeCards, eventOwnerId, actions, isVoting]);
+
+
+
+  const handleVoteSubmit = async (votedPlayerId) => {
+    console.log(`🗳️ Enviando mi voto por ${votedPlayerId}...`);
+    
+    try {
+      const resp = await actions.submitEventVote(votedPlayerId);
+      if (resp) {
+        console.log("🗳️ Voto enviado exitosamente");
+        setIsVoting(false); // Cerrar modal de votación
+        setWaitingRevealMessage("Voto enviado. Esperando a los demás jugadores...");
+      }
+    } catch (err) {
+      console.error("Error al enviar voto:", err);
+      setError(err?.message || "Error al enviar el voto.");
+    }
+  };
+
+  // Esta función la llama mi modal de secretos CUANDO YO REVELO
+  const handleSecretRevealSubmit = (secretIndex) => {
+    if (!eventOwnerId || !amISuspect) {
+      console.error("No se puede revelar, no soy el sospechoso o no hay owner");
+      return;
+    }
+    
+    console.log(`Enviando mi secreto (índice ${secretIndex}) al owner ${eventOwnerId}`);
+    
+    // Enviar mi elección al "Event Owner"
+    WSService.send(gameId, {
+      type: "submit_reveal",
+      target_player_id: eventOwnerId, // A quién va dirigido
+      suspect_id: playerId,           // Quién soy yo (el sospechoso)
+      secret_index: secretIndex       // Qué secreto elegí
+    });
+
+    setShowSecretRevealModal(false); // Cierro mi modal
+    setWaitMessage("Secreto enviado. Finalizando evento...");
+  };
 
   const toggle = (uid) =>
     setSelected((prev) =>
@@ -1293,13 +1460,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const disablePlayEvent = inSocialDisgrace;
   
   // Debug para evento
-  console.log("🎴 Estado botón evento:", {
+  /* console.log("🎴 Estado botón evento:", {
     disableJugarEvent: state.disableJugarEvent,
     inSocialDisgrace,
     finalDisable: state.disableJugarEvent || inSocialDisgrace,
     selectedLength: selected.length,
     selectedCard: selected.length === 1 ? myHand.find(c => c.id === selected[0]) : null
-  });
+  }); */
 
   const esJugableSet = (cards) => {
     if (!cards || cards.length === 0) return false;
@@ -2374,20 +2541,35 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       secret_index: selectedSecretForOneMore.index,
     });
 
+    // Guardar una copia en caso de que necesitemos restaurar el estado al fallar
+    const secretBackup = selectedSecretForOneMore;
+
+    // Marcar que estamos procesando para evitar que useEffect reabra modales
+    setProcessingOneMore(true);
+
+    // Cerrar modal inmediatamente para evitar que vuelva a aparecer durante la llamada
+    setShowPlayerSelectionModal(false);
+    // Limpiar selección local (optimista)
+    setSelectedSecretForOneMore(null);
+    setOneMoreSecretsData(null);
+
     try {
       await actions.handleOneMoreSecret(
-        selectedSecretForOneMore.secretCard,
+        secretBackup.secretCard,
         player.id,
-        selectedSecretForOneMore.playerId,  // Agregar origin_player_id
-        selectedSecretForOneMore.index       // Agregar secret_index
+        secretBackup.playerId, // origin_player_id
+        secretBackup.index // secret_index
       );
-      // Cerrar modales y limpiar estados
-      setShowPlayerSelectionModal(false);
-      setSelectedSecretForOneMore(null);
-      setOneMoreSecretsData(null);
+      // Éxito: nada más que hacer (ya limpiamos el UI de forma optimista)
     } catch (err) {
       console.error("Error al aplicar 'And then there was one more':", err);
       alert(`Error al aplicar el efecto de la carta: ${err.message || err}`);
+      // Restaurar el estado para permitir reintento por parte del usuario
+      setSelectedSecretForOneMore(secretBackup);
+      setOneMoreSecretsData((d) => d || {});
+      setShowPlayerSelectionModal(true);
+    } finally {
+      setProcessingOneMore(false);
     }
   };
 
@@ -2532,6 +2714,28 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               <span style={{ fontSize: "12px", opacity: 0.9 }}>
                 (Solo podes descartar 1, alzar 1 y finalizar turno)
               </span>
+            </div>
+          )}
+
+          {/* --- (1/3) MENSAJE DE ESPERA FLOTANTE --- */}
+          {waitMessage && (
+            <div
+              style={{
+                position: "absolute",
+                top: "20px",
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 999, // Un poco menos que el de desgracia
+                background: "linear-gradient(135deg, #0288d1 0%, #01579b 100%)",
+                color: "white",
+                padding: "10px 24px",
+                borderRadius: "12px",
+                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)",
+                fontSize: "16px",
+                fontWeight: "bold",
+              }}
+            >
+              {waitMessage}
             </div>
           )}
 
@@ -3238,6 +3442,45 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               
             </div>
           )}
+
+          {/* --- (2/3) MODAL DE VOTACIÓN (PARA TODOS) --- */}
+          <PointSuspicionVoteModal
+            show={isVoting}
+            title={`"${eventPlayerName}" jugó "Point your Suspicions"`}
+            message="¡Debes votar por un sospechoso! (No puedes votarte a ti mismo)"
+            // Filtramos al jugador actual de la lista de votables
+            players={opponents.filter((p) => p.id.toString() !== playerId)}
+            onVote={(votedId) => handleVoteSubmit(votedId)}
+            // No permitimos cancelar la votación desde la UI del jugador
+            onCancel={null}
+            waitingMessage={hasVoted ? waitMessage : null}
+            votingProgress={votingProgress}
+          />
+
+          {/* --- (3/3) MODAL DE REVELACIÓN (SOLO PARA SOSPECHOSO) --- */}
+          {/* Reutilizamos OneMoreSecretModal si es un wrapper, o creamos uno */}
+          <OneMoreSecretModal
+            show={showSecretRevealModal}
+            title="¡Eres el Sospechoso!"
+            message="Debes revelar uno de tus secretos para finalizar el evento."
+            onClose={() => {
+              /* No debería poder cerrarse sin elegir */
+            }}
+          >
+            {/* Pasamos el manager de secretos en "modo selección" */}
+            <div style={{ marginTop: "20px" }}>
+              <SecretsManager
+                isSelectionMode={true} // Prop para habilitar modo selección
+                onSecretSelect={(secretIndex) =>
+                  handleSecretRevealSubmit(secretIndex)
+                }
+                // Pasamos solo los secretos del jugador actual
+                secrets={mySecrets}
+                revealedIndexes={myRevealedSecretIndexes}
+                showOwner={false} // No necesitamos mostrar el dueño
+              />
+            </div>
+          </OneMoreSecretModal>
 
           
 
@@ -4275,9 +4518,23 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           {showPlayerSelectionModal && selectedSecretForOneMore && (
             <PlayerSelectionModal
               show={showPlayerSelectionModal}
-              selectedSecret={selectedSecretForOneMore}
-              playersList={playersList}
-              currentPlayerId={playerId}
+              title="Seleccioná un jugador para revelar su secreto"
+              message={
+                selectedSecretForOneMore
+                  ? `Secreto seleccionado: ${
+                      (selectedSecretForOneMore.secretCard &&
+                        (selectedSecretForOneMore.secretCard.type ||
+                          selectedSecretForOneMore.secretCard.value)) ||
+                      "secreto"
+                    }`
+                  : undefined
+              }
+              // Pasamos la lista con el jugador actual filtrado
+              players={
+                Array.isArray(playersList)
+                  ? playersList.filter((p) => String(p.id) !== String(playerId))
+                  : []
+              }
               onSelectPlayer={handlePlayerSelected}
               onCancel={handleCancelOneMoreSecret}
             />
