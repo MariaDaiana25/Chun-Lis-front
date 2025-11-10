@@ -24,6 +24,7 @@ import WSService from "../services/WSService.js";
 import DiscardModal from "../components/mesa/DiscardModal.jsx";
 import OneMoreSecretModal from "../components/mesa/OneMoreSecretModal.jsx";
 import PlayerSelectionModal from "../components/mesa/PlayerSelectionModal.jsx";
+import DeadCardFollyModal from "../components/mesa/DeadCardFollyModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -173,6 +174,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   
   // 🎭 Estado para solicitud de Ariadne Oliver (dueño del set debe revelar secreto)
   const [ariadneRevealRequest, setAriadneRevealRequest] = useState(null); // {requesterId, requesterName, setIndex}
+
+  // 🃏 Estados para Dead Card Folly (paso de cartas entre jugadores)
+  const [deadCardFollyPhase, setDeadCardFollyPhase] = useState(null); // null | "direction" | "card_selection"
+  const [deadCardFollyDirection, setDeadCardFollyDirection] = useState(null); // "left" | "right"
+  const [selectedCardForDeadCardFolly, setSelectedCardForDeadCardFolly] = useState(null); // índice de carta seleccionada
 
   // Hook para manejar efectos de detectives
   const {
@@ -905,12 +911,114 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       console.log("✅ Actualización completa de secretos");
     };
 
+    const handleDeadCardFollySelectionStarted = (data) => {
+      console.log("💀💀💀 Dead Card Folly - Selección iniciada (broadcast directo):", data);
+      console.log("💀 Direction recibida:", data.direction);
+      console.log("💀 Player name:", data.player_name);
+      console.log("💀 Message:", data.message);
+      
+      // Guardar la dirección
+      const direction = data.direction;
+      if (direction) {
+        setDeadCardFollyDirection(direction);
+        console.log("💀 Dirección guardada:", direction);
+      }
+      
+      // Activar fase de selección de carta para TODOS los jugadores
+      setDeadCardFollyPhase("card_selection");
+      console.log("💀 Fase activada: card_selection");
+      
+      // Mostrar mensaje informativo
+      const directionText = direction === "left" ? "izquierda" : "derecha";
+      setWaitingRevealMessage(`${data.player_name} jugó Dead Card Folly. Todos deben pasar una carta a la ${directionText}`);
+      
+      setTimeout(() => {
+        setWaitingRevealMessage(null);
+      }, 5000);
+    };
+
+    const handleDeadCardFollyCompleted = async (data) => {
+      console.log("💀✅ Dead Card Folly completado - Recargando manos:", data);
+      
+      // Cerrar el modal si estaba abierto
+      setDeadCardFollyPhase(null);
+      setSelectedCardForDeadCardFolly(null);
+      
+      // Recargar las cartas de la mano
+      await loadCards();
+      
+      // Mostrar mensaje de confirmación
+      const directionText = data.direction === "left" ? "izquierda" : "derecha";
+      setWaitingRevealMessage(`Cartas intercambiadas hacia la ${directionText}`);
+      
+      setTimeout(() => {
+        setWaitingRevealMessage(null);
+      }, 3000);
+    };
+
     const handleEventPlayed = async (data) => {
-      console.log("🎴 Evento jugado:", data);
+      console.log("🎴 Evento jugado - DATA COMPLETA:", JSON.stringify(data, null, 2));
+      console.log("🎴 event_card_name:", data.event_card_name);
+      console.log("🎴 effect:", data.effect);
+      console.log("🎴 effect.phase:", data.effect?.phase);
 
       // Si es "And then there was one more...", recargar secretos
       if (data.event_card_name === "And then there was one more...") {
         await handleSecretMoved(data);
+      }
+
+      // 💀 Dead Card Folly - Fase de selección de dirección
+      if (data.event_card_name === "Dead Card Folly" && data.effect?.phase === "selecting_cards") {
+        console.log("💀 Dead Card Folly - Fase de selección de cartas iniciada");
+        console.log("Dirección:", data.effect?.direction);
+        
+        // Guardar la dirección que eligió el jugador activo
+        const direction = data.effect?.direction;
+        if (direction) {
+          setDeadCardFollyDirection(direction);
+        }
+        
+        // Mostrar el modal de selección de carta para TODOS los jugadores
+        setDeadCardFollyPhase("card_selection");
+        
+        // Mostrar mensaje informativo
+        const directionText = direction === "left" ? "izquierda" : "derecha";
+        setWaitingRevealMessage(`${data.player_name} jugó Dead Card Folly. Todos deben pasar una carta a la ${directionText}`);
+        
+        setTimeout(() => {
+          setWaitingRevealMessage(null);
+        }, 5000);
+      }
+
+      // 💀 Dead Card Folly - Esperando selecciones
+      if (data.event_card_name === "Dead Card Folly" && data.effect?.phase === "waiting_for_selections") {
+        console.log("💀 Dead Card Folly - Esperando selecciones de otros jugadores");
+        
+        // Actualizar mensaje de espera
+        const playersSelected = data.effect?.players_selected || 0;
+        const totalPlayers = data.effect?.total_players || 0;
+        
+        setWaitingRevealMessage(`Esperando selecciones (${playersSelected}/${totalPlayers})`);
+      }
+
+      // 💀 Dead Card Folly - Fase de intercambio completado
+      if (data.event_card_name === "Dead Card Folly" && data.effect?.phase === "card_swap") {
+        console.log("💀 Dead Card Folly - Intercambio de cartas completado");
+        
+        // Limpiar estados
+        setDeadCardFollyPhase(null);
+        setDeadCardFollyDirection(null);
+        setSelectedCardForDeadCardFolly(null);
+        
+        // Recargar mano de todos
+        await loadCards(true);
+        
+        // Mostrar mensaje de éxito
+        setWaitingRevealMessage("✅ Todas las cartas han sido intercambiadas correctamente");
+        
+        setTimeout(() => {
+          setWaitingRevealMessage(null);
+        }, 3000);
       }
 
       // Aquí se pueden agregar handlers para otros eventos específicos si es necesario
@@ -985,6 +1093,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("discard_cards", handleDiscardCards);
     WSService.on("player_update", handleLoadSecrets);
     WSService.on("event_played", handleEventPlayed);
+    WSService.on("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
+    WSService.on("dead_card_folly_completed", handleDeadCardFollyCompleted);
 
     // Cleanup
     return () => {
@@ -1005,6 +1115,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("discard_cards", handleDiscardCards);
       WSService.off("player_update", handleLoadSecrets);
       WSService.off("event_played", handleEventPlayed);
+      WSService.off("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
+      WSService.off("dead_card_folly_completed", handleDeadCardFollyCompleted);
     };
   }, [gameId, playerId, refreshPlayedSets, refreshTurnInfo, loadDraftCards, loadCards, loadSecrets, loadAllPlayersSecrets, loadPlayers, reloadAllSecrets, myRole, setDraftCards, normalizeCards]);
 
@@ -3281,24 +3393,186 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          {state.eventToPlay && state.eventToPlay.t === "Dead card folly" && (
-            <div className="modal-overlay">
-              <div className="modal-content">
-                <h3>Jugar "Dead Card Folly"</h3>
-                <p>Elige la dirección para pasar las cartas:</p>
-                <button onClick={() => onJugarEvent({ direction: "left" })}>
-                  Pasar a la Izquierda
-                </button>
-                <button onClick={() => onJugarEvent({ direction: "right" })}>
-                  Pasar a la Derecha
-                </button>
-                <button onClick={cancelEvent}>
-                  {" "}
-                  {/* Usa la acción del hook */}
+          {state.eventToPlay && (state.eventToPlay.t === "Dead Card Folly" || state.eventToPlay.t === "Dead card folly") && deadCardFollyPhase !== "card_selection" && (
+            <div className="modal-overlay" style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(0, 0, 0, 0.8)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 200
+            }}>
+              <div className="modal-content" style={{
+                background: "linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)",
+                color: "#fff",
+                padding: "30px 40px",
+                borderRadius: "16px",
+                border: "2px solid #0f3460",
+                boxShadow: "0 8px 32px rgba(0, 0, 0, 0.5)",
+                maxWidth: "500px",
+                textAlign: "center"
+              }}>
+                <h3 style={{
+                  fontSize: "24px",
+                  marginBottom: "15px",
+                  color: "#e94560",
+                  textShadow: "0 2px 4px rgba(0,0,0,0.3)"
+                }}>
+                  💀 Dead Card Folly
+                </h3>
+                <p style={{
+                  fontSize: "16px",
+                  marginBottom: "25px",
+                  lineHeight: "1.5",
+                  color: "#ddd"
+                }}>
+                  Todos los jugadores deben pasar una carta.<br />
+                  <strong>Elige la dirección:</strong>
+                </p>
+                <div style={{ display: "flex", gap: "15px", justifyContent: "center" }}>
+                  <button onClick={async () => {
+                    try {
+                      console.log("🎯 Enviando dirección: left");
+                      const response = await onJugarEvent({ direction: "left" });
+                      console.log("📦 Respuesta del backend:", response);
+                      
+                      // Activar inmediatamente la fase de selección para el jugador activo
+                      setDeadCardFollyDirection("left");
+                      setDeadCardFollyPhase("card_selection");
+                      
+                      // El WebSocket se encargará de notificar a los demás jugadores
+                    } catch (error) {
+                      console.error("❌ Error al enviar dirección:", error);
+                      alert("Error al jugar la carta: " + (error.message || "Error desconocido"));
+                    }
+                  }} style={{
+                    background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                    color: "#fff",
+                    padding: "12px 24px",
+                    fontSize: "16px",
+                    border: "none",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    transition: "transform 0.2s, box-shadow 0.2s",
+                    fontWeight: "bold"
+                  }} onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "scale(1.05)";
+                    e.currentTarget.style.boxShadow = "0 4px 20px rgba(102, 126, 234, 0.5)";
+                  }} onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "scale(1)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}>
+                    ⬅️ Izquierda
+                  </button>
+                  <button onClick={async () => {
+                    try {
+                      console.log("🎯 Enviando dirección: right");
+                      const response = await onJugarEvent({ direction: "right" });
+                      console.log("📦 Respuesta del backend:", response);
+                      
+                      // Activar inmediatamente la fase de selección para el jugador activo
+                      setDeadCardFollyDirection("right");
+                      setDeadCardFollyPhase("card_selection");
+                      
+                      // El WebSocket se encargará de notificar a los demás jugadores
+                    } catch (error) {
+                      console.error("❌ Error al enviar dirección:", error);
+                      alert("Error al jugar la carta: " + (error.message || "Error desconocido"));
+                    }
+                  }} style={{
+                    background: "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
+                    color: "#fff",
+                    padding: "12px 24px",
+                    fontSize: "16px",
+                    border: "none",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    transition: "transform 0.2s, box-shadow 0.2s",
+                    fontWeight: "bold"
+                  }} onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "scale(1.05)";
+                    e.currentTarget.style.boxShadow = "0 4px 20px rgba(245, 87, 108, 0.5)";
+                  }} onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "scale(1)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}>
+                    Derecha ➡️
+                  </button>
+                </div>
+                <button onClick={() => {
+                  cancelEvent();
+                  setDeadCardFollyPhase(null);
+                  setDeadCardFollyDirection(null);
+                }} style={{
+                  marginTop: "20px",
+                  background: "#444",
+                  color: "#fff",
+                  padding: "8px 16px",
+                  border: "none",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: "14px"
+                }}>
                   Cancelar
                 </button>
               </div>
             </div>
+          )}
+
+          {/* Modal de selección de carta para Dead Card Folly */}
+          {deadCardFollyPhase === "card_selection" && deadCardFollyDirection && (
+            <DeadCardFollyModal
+              myHand={myHand}
+              direction={deadCardFollyDirection}
+              onConfirm={async (cardIndex) => {
+                setSelectedCardForDeadCardFolly(cardIndex);
+                
+                // Enviar selección individual al backend
+                try {
+                  const response = await gameService.playEventCard({
+                    gameId: gameId,
+                    playerId: playerId,
+                    cardName: "Dead Card Folly",
+                    extraData: {
+                      direction: deadCardFollyDirection,
+                      card_index: cardIndex  // Enviar solo el índice del jugador actual
+                    }
+                  });
+                  
+                  console.log("✅ Selección enviada al backend:", response);
+                  
+                  // Si la respuesta indica que todos ya seleccionaron, limpiar estados
+                  if (response?.effect_applied?.phase === "card_swap") {
+                    console.log("✅ Todos han seleccionado, intercambio completado");
+                    setDeadCardFollyPhase(null);
+                    setDeadCardFollyDirection(null);
+                    setSelectedCardForDeadCardFolly(null);
+                    await loadCards(true);
+                  } else {
+                    // Aún esperando que otros seleccionen
+                    console.log("⏳ Esperando selecciones de otros jugadores");
+                    setWaitingRevealMessage(
+                      `Esperando selecciones (${response?.effect_applied?.players_selected || 1}/${response?.effect_applied?.total_players || "?"})`
+                    );
+                    
+                    // El modal se cierra pero el estado se mantiene para que el WS pueda reaccionar
+                    setDeadCardFollyPhase("waiting");
+                  }
+                } catch (error) {
+                  console.error("Error al enviar carta seleccionada:", error);
+                  alert("Error al enviar la carta: " + (error.message || "Error desconocido"));
+                }
+              }}
+              onCancel={() => {
+                setDeadCardFollyPhase(null);
+                setDeadCardFollyDirection(null);
+                setSelectedCardForDeadCardFolly(null);
+              }}
+            />
           )}
 
           {/*Modal del gestor de secretos */}

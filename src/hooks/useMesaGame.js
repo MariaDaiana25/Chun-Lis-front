@@ -1025,6 +1025,7 @@ function showCardPickerModal(hand = []) {
       "Another victim",
       "Look into the ashes",
       "Dead card folly",
+      "Dead Card Folly", // Variante con mayúsculas
       "Early train to Paddington",
       "Delay the murderer's escape!",
       "Cards off the table",
@@ -1089,15 +1090,10 @@ function showCardPickerModal(hand = []) {
   const [pendingOneMoreSecretCard, setPendingOneMoreSecretCard] = useState(null);
 
   async function onJugarEvent(extraDataParam = null) {
-    console.log("🎴🎴🎴 onJugarEvent llamado, extraDataParam:", extraDataParam);
-    console.log("🎴 selected:", selected);
-    console.log("🎴 myHand:", myHand);
-    
+
     const card = extraDataParam
       ? eventToPlay
       : myHand.find(c => c.id === selected[0]);
-
-    console.log("🎴 Carta encontrada:", card);
 
     if (!card) {
       if (!extraDataParam) setError("Debes seleccionar una carta.");
@@ -1125,8 +1121,8 @@ function showCardPickerModal(hand = []) {
       return;
     }
 
-    // Si es "Dead card folly", guardar para pedir dirección después
-    if (extraDataParam === null && card.t === "Dead card folly") {
+    // Si es "Dead Card Folly", guardar para pedir dirección después
+    if (extraDataParam === null && (card.t === "Dead Card Folly" || card.t === "Dead card folly")) {
       setEventToPlay(card);
       return;
     }
@@ -1181,14 +1177,14 @@ function showCardPickerModal(hand = []) {
       setError("");
       setEventToPlay(null);
       try {
-        console.log("📞 Llamando a playEventCard...");
+
         await gameService.playEventCard({
           gameId: gameId,
           playerId: playerId,
           cardName: cardName,
           extraData: {}
         });
-        console.log("✅ playEventCard completado");
+
         await loadCards(true); // Limpiar selección después de jugar evento
         await refreshDecksCount();
         await refreshPlayedSets();
@@ -1197,7 +1193,7 @@ function showCardPickerModal(hand = []) {
         setDiscardVersion(v => v + 1); // Forzar actualización de la pila de descarte
         loadCards(true); // Limpiar selección después de jugar evento
       } catch (error) {
-        console.error("❌ Error en playEventCard:", error);
+
         setError(error.message || "Error al jugar la carta.");
       } finally {
         setLoading(false);
@@ -1229,8 +1225,11 @@ function showCardPickerModal(hand = []) {
         setSelectedOpponentId(null);
         await loadCards(true); // Limpiar selección después de jugar evento
       }
+      
+      return response; // Retornar la respuesta para que el llamador pueda usarla
     } catch (error) {
       setError(error.message || "Error al jugar la carta.");
+      throw error; // Re-lanzar el error para que el llamador pueda manejarlo
     } finally {
       setLoading(false);
     }
