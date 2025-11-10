@@ -1277,44 +1277,39 @@ function showCardPickerModal(hand = []) {
     }
   }
 
-  async function handleEventVoting(votes) {
-    if (!eventToPlay || eventToPlay.t !== "Point your Suspicions") {
-      setError("No hay un evento de 'Point your Suspicions' activo.");
-      return;
-    }
-    if (!votes || !Array.isArray(votes) || votes.length === 0) {
-      setError("Se requieren votos para continuar.");
+  // Handler para "Point your Suspicions" - Fase 2: Enviar MI VOTO
+  async function submitEventVote(votedPlayerId) {
+    // Si no tenemos la carta en el estado local (por ejemplo clientes que
+    // recibieron el broadcast y no la jugaron), usamos el nombre directo.
+    const cardName = eventToPlay?.t || "Point your Suspicions";
+
+    if (votedPlayerId === undefined) {
+      setError("Se requiere un ID de jugador para votar.");
       return;
     }
 
-    console.log("🗳️ Enviando votos (Fase 2) para 'Point your Suspicions':", votes);
+    console.log(`🗳️ Enviando MI voto por ${votedPlayerId} a la API...`);
     setLoading(true);
     setError("");
 
-    try {
-      const response = await gameService.playEventCard({
+  try {
+      // CADA jugador llama a playEventCard para enviar su voto
+      // El 'playerId' (quién soy yo) ya se envía dentro de playEventCard
+      const payload = {
         playerId: playerId,
         gameId: gameId,
-        cardName: eventToPlay.t, // Usamos la carta guardada en el estado
-        extraData: {
-          phase: "conclusion",
-          votes: votes
-        }
-      });
+        cardName: cardName,
+        extraData: { votes: [votedPlayerId] },
+      };
+      console.log("🗳️ Enviando payload de voto:", payload);
+      const response = await gameService.playEventCard(payload);
 
-      console.log("Respuesta de Fase 2 (conclusión):", response);
-
-      // No limpiamos 'eventToPlay' porque falta la Fase 3.
-      // El WebSocket (manejado por la UI) recibirá el 'effect'
-      // y sabrá quién es el sospechoso.
-
-      // Recargamos estados
-      await loadCards();
-      await refreshPlayedSets();
-      await refreshTurnInfo();
-
+      console.log("Respuesta de mi voto:", response);
+      // Devolver la respuesta para que el llamador pueda tomar acciones (optimistic UI)
+      return response;
     } catch (error) {
-      setError(error.message || "Error al enviar los votos.");
+      setError(error.message || "Error al enviar el voto.");
+      throw error;
     } finally {
       setLoading(false);
     }
@@ -1643,7 +1638,7 @@ function showCardPickerModal(hand = []) {
       handleStealRevealedSecret, // Nuevo - Robar secreto revelado
       setPendingOneMoreSecretCard, // Nuevo
       setSelectedOpponentId,
-      handleEventVoting,
+      submitEventVote,
       handleEventReveal,
     },
     helpers: { HAND_TARGET, normalizeCards },
