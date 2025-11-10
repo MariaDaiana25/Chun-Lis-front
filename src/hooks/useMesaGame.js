@@ -1637,6 +1637,8 @@ function showCardPickerModal(hand = []) {
       setSelectedOpponentId,
       submitEventVote,
       handleEventReveal,
+      // Acción para forzar la recarga del descarte desde componentes externos
+      incrementDiscardVersion: () => setDiscardVersion((v) => v + 1),
     },
     helpers: { HAND_TARGET, normalizeCards },
   };

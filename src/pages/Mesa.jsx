@@ -822,7 +822,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const handleDiscardCards = async (data) => {
       console.log("🗑️ Cartas descartadas:", data);
       // Incrementar discardVersion para que TableCenter recargue las cartas descartadas
-      setDiscardVersion((v) => v + 1);
+      // Usar la acción expuesta por el hook en lugar de acceder a su setter interno
+      if (actions && typeof actions.incrementDiscardVersion === 'function') {
+        actions.incrementDiscardVersion();
+      }
       // Recargar la mano por si cambió
       await loadCards();
       // Recargar secretos por si se descartaron cartas especiales
@@ -2608,7 +2611,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const result = await onDescartar(serverIds);
     // If discard was successful, increment discardVersion
     if (result !== false) {
-      setDiscardVersion((v) => v + 1);
+      if (actions && typeof actions.incrementDiscardVersion === 'function') {
+        actions.incrementDiscardVersion();
+      }
     } else {
       // Si falló, revertir el contador
       if (inSocialDisgrace) {
