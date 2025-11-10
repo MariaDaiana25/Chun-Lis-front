@@ -786,34 +786,34 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           requesterName: data.requester_name
         });
         setRequestedRevealMessage(`${data.requester_name} te ha solicitado que reveles un secreto`);
-        console.log(`🕵️ ${data.requester_name} te ha solicitado que reveles un secreto`);
+        console.log(`${data.requester_name} te ha solicitado que reveles un secreto`);
       }
       
       // Mostrar mensaje a todos los jugadores
-      console.log(`📢 ${data.message}`);
+      console.log(`${data.message}`);
     };
 
     // 🎭 Manejar solicitud de revelación de Ariadne Oliver
     const handleAriadneRevealRequest = (data) => {
-      console.log("🎭🎭🎭 WebSocket ARIADNE REVEAL REQUEST recibido:", data);
-      console.log("🎭 Mi player ID:", playerId);
-      console.log("🎭 Player ID del evento:", data.player_id);
-      console.log("🎭 ¿Soy yo?", data.player_id === playerId);
+      console.log("WebSocket ARIADNE REVEAL REQUEST recibido:", data);
+      console.log("Mi player ID:", playerId);
+      console.log("Player ID del evento:", data.player_id);
+      console.log("¿Soy yo?", data.player_id === playerId);
       
       // Si soy el dueño del set al que se agregó Ariadne
       if (data.player_id === playerId) {
-        console.log("🎭✅ SOY EL DUEÑO DEL SET - Guardando ariadneRevealRequest");
+        console.log("SOY EL DUEÑO DEL SET - Guardando ariadneRevealRequest");
         const requestData = {
           requesterId: data.requester_id,
           requesterName: data.requester_name,
           setIndex: data.set_index,
           message: data.message
         };
-        console.log("🎭 Datos del request:", requestData);
+        console.log("Datos del request:", requestData);
         setAriadneRevealRequest(requestData);
-        console.log(`🎭 ${data.requester_name} agregó Ariadne Oliver a tu set. Debes revelar un secreto.`);
+        console.log(`${data.requester_name} agregó Ariadne Oliver a tu set. Debes revelar un secreto.`);
       } else {
-        console.log("🎭❌ NO SOY EL DUEÑO DEL SET");
+        console.log("NO SOY EL DUEÑO DEL SET");
       }
       
       // Refrescar sets para mostrar Ariadne agregada
@@ -895,7 +895,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     const handleSecretMoved = async (data) => {
       console.log(
-        "🔄 Secreto movido - data completa:",
+        "Secreto movido - data completa:",
         JSON.stringify(data, null, 2)
       );
 
