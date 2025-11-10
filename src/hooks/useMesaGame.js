@@ -315,11 +315,14 @@ export function useMesaGame({ gameId, playerId }) {
 
   const loadCards = useCallback(async (clearSelection = false) => {
     if (!gameId) return 0;
+    console.log("🔄 loadCards INICIADO - clearSelection:", clearSelection);
     setLoading(true);
     setError("");
     try {
       const data = await handService.get(Number(playerId), String(gameId));
+      console.log("🔄 loadCards - Datos recibidos del servidor:", data?.cards?.length, "cartas");
       const normalized = normalizeCards(data?.cards).slice(0, HAND_TARGET);
+      console.log("🔄 loadCards - Cartas normalizadas:", normalized.length);
       setMyHand(normalized);
       // Solo limpiar selección si se solicita explícitamente
       if (clearSelection) {
@@ -534,12 +537,19 @@ export function useMesaGame({ gameId, playerId }) {
     }
     if (!ids?.length) return setError("Seleccioná al menos una carta válida.");
 
+    console.log("🗑️ ANTES DE DESCARTAR - Cartas en mano:", myHand.length, myHand.map(c => c.serverId || c.id));
+    
     setLoading(true);
     setError("");
     try {
       await ensureGameStarted();
-      await handService.discard({ gameId, playerId, card_ids: ids });
+      const response = await handService.discard({ gameId, playerId, card_ids: ids });
+      console.log("🗑️ RESPUESTA BACKEND descartar:", response);
+      console.log("🗑️ drawn_cards recibidas:", response?.drawn_cards);
+      
       await loadCards(true); // Limpiar selección después de descartar
+      console.log("🗑️ DESPUÉS DE loadCards - Cartas en mano:", myHand.length);
+      
       await refreshDecksCount();
       await refreshTurnInfo();
     } catch (e) {
@@ -1531,6 +1541,7 @@ function showCardPickerModal(hand = []) {
       handleStealRevealedSecret, // Nuevo - Robar secreto revelado
       setPendingOneMoreSecretCard, // Nuevo
       setSelectedOpponentId,
+      setDiscardVersion, // Agregar para poder actualizar desde Mesa.jsx
     },
     helpers: { HAND_TARGET, normalizeCards },
   };

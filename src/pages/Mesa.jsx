@@ -98,6 +98,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     loadCards,
     onJugarEvent, // <--- ¡Asegúrate de que esta línea exista!
     cancelEvent,
+    setDiscardVersion, // Agregar para poder actualizar discardVersion
   } = actions;
   const { HAND_TARGET, normalizeCards } = helpers;
 
@@ -690,6 +691,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar evento de juego finalizado
     const handleGameFinished = (data) => {
+      console.log("🎮 Evento game_finished recibido:", data);
+      
+      // Solo mostrar overlay si el juego realmente finalizó
+      if (data.success === false) {
+        console.log("⏭️ El juego continúa - no se cumplieron condiciones de victoria");
+        return;
+      }
+      
       // Actualizar estados locales para el overlay
       setShowEndOverlay(true);
       setEndGameWinner(data.winner || null);
@@ -765,11 +774,20 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     // Escuchar cuando se descartan cartas
     const handleDiscardCards = async (data) => {
-      console.log("🗑️ Cartas descartadas:", data);
+      console.log("🗑️ WS handleDiscardCards recibido:", data);
+      console.log("🗑️ WS player_id del evento:", data.player_id, "Mi playerId:", playerId);
       // Incrementar discardVersion para que TableCenter recargue las cartas descartadas
       setDiscardVersion((v) => v + 1);
-      // Recargar la mano por si cambió
-      await loadCards();
+      
+      // Solo recargar la mano si el descarte fue de otro jugador
+      // Si es el jugador actual, onDescartar() ya llamó a loadCards()
+      if (data.player_id && String(data.player_id) !== String(playerId)) {
+        console.log("🗑️ WS Otro jugador descartó, recargando mano...");
+        await loadCards();
+      } else {
+        console.log("🗑️ WS Yo descarté, NO recargar mano (ya se recargó en onDescartar)");
+      }
+      
       // Recargar secretos por si se descartaron cartas especiales
       await reloadAllSecrets();
     };
@@ -888,15 +906,32 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       }
     };
 
-    const handleRemovedSocialDisgrace = (data) => {
+    const handleRemovedSocialDisgrace = async (data) => {
       console.log("😊 Jugador salió de desgracia social:", data);
-      if (data?.player_name) {
-        const currentPlayer = playersList.find((p) => p.id === playerId);
-        if (currentPlayer?.name === data.player_name) {
-          setInSocialDisgrace(false);
-        }
-        loadPlayers();
+      
+      // Mostrar notificación visual para TODOS los jugadores
+      setRevealNotification({
+        playerName: data.player_name,
+        secret: "¡Salió de desgracia social!",
+        isRemovedSocialDisgrace: true, // Flag especial para estilizar diferente
+      });
+      
+      // Si es el jugador actual, actualizar estado local
+      if (data?.player_id && String(data.player_id) === String(playerId)) {
+        console.log("😊 YO salí de desgracia social!");
+        setInSocialDisgrace(false);
+        // Resetear contadores
+        setSocialDisgraceDrawCount(0);
+        setSocialDisgraceDiscardCount(0);
       }
+      
+      // Actualizar lista de jugadores para reflejar el cambio en la UI
+      if (data?.player_name) {
+        await loadPlayers();
+      }
+      
+      // Recargar secretos para reflejar el cambio (esto hará que la carta se voltee)
+      await reloadAllSecrets();
     };
 
     const handleSecretMoved = async (data) => {
@@ -962,9 +997,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       console.log("🎴 effect:", data.effect);
       console.log("🎴 effect.phase:", data.effect?.phase);
 
-      // Si es "And then there was one more...", recargar secretos
+      // Si es "And then there was one more...", recargar secretos y verificar desgracia social
       if (data.event_card_name === "And then there was one more...") {
+        console.log("🎴 And then there was one more... - Recargando secretos");
         await handleSecretMoved(data);
+        
+        // Recargar jugadores para reflejar cambios en desgracia social
+        await loadPlayers();
       }
 
       // 💀 Dead Card Folly - Fase de selección de dirección
@@ -1027,14 +1066,12 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     const handleSecretHidden = async (data) => {
       console.log("🔒 Secreto ocultado por Parker Pyne:", data);
       
-      // Mostrar notificación a todos los jugadores
-      const message = `${data.player_name} jugó Parker Pyne y ocultó un secreto de ${data.target_player_name}`;
-      setWaitingRevealMessage(message);
-      
-      // Limpiar el mensaje después de 4 segundos
-      setTimeout(() => {
-        setWaitingRevealMessage(null);
-      }, 4000);
+      // Mostrar animación de carta volteándose (secreto -> dorso)
+      setRevealNotification({
+        playerName: data.target_player_name,
+        secret: "Secreto ocultado",
+        isSecretHidden: true, // Flag para mostrar animación inversa
+      });
       
       // Actualizar la lista de jugadores para ocultar el secreto
       setPlayersList((prevList) => {
@@ -1072,6 +1109,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           return prev.filter(idx => idx !== data.secret_index);
         });
       }
+
+      // Recargar secretos y jugadores para sincronizar estado de desgracia social
+      await reloadAllSecrets();
 
       console.log("✅ Secreto ocultado correctamente - actualización de estado completa");
     };
@@ -4293,6 +4333,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           isMurderer={revealNotification.isMurderer}
           isAccomplice={revealNotification.isAccomplice}
           isSocialDisgrace={revealNotification.isSocialDisgrace}
+          isRemovedSocialDisgrace={revealNotification.isRemovedSocialDisgrace}
+          isSecretHidden={revealNotification.isSecretHidden}
           onComplete={() => setRevealNotification(null)}
         />
       )}
