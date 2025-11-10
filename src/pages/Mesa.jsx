@@ -172,6 +172,23 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // 🎭 Estado para solicitud de Ariadne Oliver (dueño del set debe revelar secreto)
   const [ariadneRevealRequest, setAriadneRevealRequest] = useState(null); // {requesterId, requesterName, setIndex}
 
+  // ¿Está el modal de votación abierto?
+  const [isVoting, setIsVoting] = useState(false);
+  // ¿Quién (ID) jugó la carta?
+  const [eventOwnerId, setEventOwnerId] = useState(null); 
+  // ¿Quién (Nombre) jugó la carta? (para UI)
+  const [eventPlayerName, setEventPlayerName] = useState("");
+  // ¿Quién (ID) es el sospechoso designado?
+  const [suspectId, setSuspectId] = useState(null);
+  // ¿Soy yo el sospechoso?
+  const [amISuspect, setAmISuspect] = useState(false);
+  // ¿Modal para que yo (sospechoso) elija un secreto?
+  const [showSecretRevealModal, setShowSecretRevealModal] = useState(false);
+  // Mensaje para los que están esperando
+  const [waitMessage, setWaitMessage] = useState("");
+  // Almacén temporal de votos (SOLO para el eventOwnerId)
+  const [votes, setVotes] =useState([]);
+
   // Hook para manejar efectos de detectives
   const {
     pendingEffect,
@@ -858,8 +875,83 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         await handleSecretMoved(data);
       }
 
+      const cardName = data.event_card_name;
+      // Normalizar: algunos broadcasts usan 'effect' y otros 'effect_applied'
+      const effect = data.effect || data.effect_applied || {};
+      const phase = effect?.phase;
+
+      if (cardName === "Point your Suspicions") {
+        // Guardamos quién inició el evento
+        // Intentamos leer player info desde distintos campos según el servidor
+        const ownerId = data.player_id ?? data.playerId ?? effect?.player_id ?? effect?.playerId;
+        const ownerName = data.player_name ?? data.playerName ?? effect?.player_name ?? effect?.playerName ?? "";
+        setEventOwnerId(ownerId);
+        setEventPlayerName(ownerName);
+
+        if (phase === "voting") {
+          console.log("Iniciando fase de VOTACIÓN");
+          setIsVoting(true);
+          setSuspectId(null);
+          setAmISuspect(false);
+          setVotes([]); // Limpiar votos (solo para el owner)
+          setWaitMessage(""); // Limpiar mensaje de espera
+        } 
+        else if (phase === "conclusion") {
+          console.log("Iniciando fase de CONCLUSIÓN");
+          const designatedSuspectId = effect.suspect.toString();
+          
+          setIsVoting(false); // Cerrar modal de votación
+          setSuspectId(designatedSuspectId);
+          
+          if (designatedSuspectId === playerId) {
+            // ¡Soy el sospechoso!
+            console.log("¡Soy el sospechoso!");
+            setAmISuspect(true);
+            setShowSecretRevealModal(true); // Abrir mi modal de secretos
+            setWaitMessage("");
+          } else {
+            // No soy el sospechoso, solo espero
+            setAmISuspect(false);
+            setWaitMessage(`Esperando que el Jugador ${designatedSuspectId} revele un secreto...`);
+          }
+        } 
+        else if (phase === "reveal_secret") {
+          // Fase final: El evento se completó y resolvió
+          console.log("Fase de REVELACIÓN completada");
+          setIsVoting(false);
+          setAmISuspect(false);
+          setShowSecretRevealModal(false);
+          setSuspectId(null);
+          setEventOwnerId(null);
+          setEventPlayerName("");
+          setWaitMessage("");
+          setVotes([]);
+        }
+      }
       // Aquí se pueden agregar handlers para otros eventos específicos si es necesario
     };
+
+    // --- MANEJADOR DE VOTOS (CLIENTE -> OWNER) ---
+    const handleSubmitVote = (message) => {
+      // ¿Este voto es para mí? (¿Soy yo el Event Owner?)
+      if (message.target_player_id === playerId && eventOwnerId === playerId) {
+        console.log(`Recibido voto de ${message.voter_id} para ${message.voted_for_id}`);
+        // Añadimos el voto al array
+        setVotes(prevVotes => [...prevVotes, message.voted_for_id]);
+      }
+    };
+    
+    // --- MANEJADOR DE REVELACIÓN (SOSPECHOSO -> OWNER) ---
+    const handleSubmitReveal = (message) => {
+      // ¿Esta revelación es para mí? (¿Soy yo el Event Owner?)
+      if (message.target_player_id === playerId && eventOwnerId === playerId) {
+        console.log(`Recibida elección de secreto de ${message.suspect_id}`);
+        // El Event Owner hace la llamada final a la API
+        actions.handleEventReveal(message.suspect_id, message.secret_index);
+      }
+    };
+
+    
 
     WSService.on("secret_revealed", handleSecretRevealed);
     WSService.on("murderer_revealed", handleMurdererRevealed);
@@ -878,6 +970,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("social_disgrace", handleSocialDisgrace);
     WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
     WSService.on("event_played", handleEventPlayed);
+    WSService.on("submit_vote", handleSubmitVote);       // ¡Nuevo listener!
+    WSService.on("submit_reveal", handleSubmitReveal);   // ¡Nuevo listener!
 
     // Cleanup
     return () => {
@@ -898,8 +992,73 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("social_disgrace", handleSocialDisgrace);
       WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
       WSService.off("event_played", handleEventPlayed);
+      WSService.off("submit_vote", handleSubmitVote);
+      WSService.off("submit_reveal", handleSubmitReveal);
     };
-  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards]);
+  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards, eventOwnerId, actions]);
+
+  useEffect(() => {
+    // 1. No hacer nada si no soy el Event Owner
+    if (playerId !== eventOwnerId) return;
+
+    // 2. No hacer nada si el array de votos está vacío
+    if (votes.length === 0) return;
+    
+    // 3. Contar cuántos jugadores hay en total
+    const totalPlayers = (state.opponents?.length || 0) + 1;
+
+    // 4. ¿Tenemos todos los votos?
+    if (votes.length === totalPlayers) {
+      console.log("¡Tengo todos los votos! Enviando al backend...", votes);
+      
+      // ¡Llamar a la Fase 2!
+      actions.handleEventVoting(votes);
+      
+      // Limpiar los votos para evitar re-envíos
+      setVotes([]); 
+    }
+  }, [votes, eventOwnerId, playerId, state.opponents, actions]);
+
+  const handleVoteSubmit = (votedPlayerId) => {
+    if (!eventOwnerId) {
+      console.error("No se puede votar, no hay event owner");
+      return;
+    }
+    
+    console.log(`Enviando mi voto por ${votedPlayerId} al owner ${eventOwnerId}`);
+    
+    // Enviar mi voto al "Event Owner"
+    WSService.send(gameId, {
+      type: "submit_vote",
+      target_player_id: eventOwnerId, // A quién va dirigido
+      voter_id: playerId,             // Quién soy yo
+      voted_for_id: votedPlayerId     // Por quién voto
+    });
+
+    setIsVoting(false); // Cierro mi modal de votación
+    setWaitMessage("Voto enviado. Esperando a los demás jugadores...");
+  };
+
+  // Esta función la llama mi modal de secretos CUANDO YO REVELO
+  const handleSecretRevealSubmit = (secretIndex) => {
+    if (!eventOwnerId || !amISuspect) {
+      console.error("No se puede revelar, no soy el sospechoso o no hay owner");
+      return;
+    }
+    
+    console.log(`Enviando mi secreto (índice ${secretIndex}) al owner ${eventOwnerId}`);
+    
+    // Enviar mi elección al "Event Owner"
+    WSService.send(gameId, {
+      type: "submit_reveal",
+      target_player_id: eventOwnerId, // A quién va dirigido
+      suspect_id: playerId,           // Quién soy yo (el sospechoso)
+      secret_index: secretIndex       // Qué secreto elegí
+    });
+
+    setShowSecretRevealModal(false); // Cierro mi modal
+    setWaitMessage("Secreto enviado. Finalizando evento...");
+  };
 
   const toggle = (uid) =>
     setSelected((prev) =>
@@ -1042,13 +1201,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const disablePlayEvent = inSocialDisgrace;
   
   // Debug para evento
-  console.log("🎴 Estado botón evento:", {
+  /* console.log("🎴 Estado botón evento:", {
     disableJugarEvent: state.disableJugarEvent,
     inSocialDisgrace,
     finalDisable: state.disableJugarEvent || inSocialDisgrace,
     selectedLength: selected.length,
     selectedCard: selected.length === 1 ? myHand.find(c => c.id === selected[0]) : null
-  });
+  }); */
 
   const esJugableSet = (cards) => {
     if (!cards || cards.length === 0) return false;
@@ -2107,6 +2266,28 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
+          {/* --- (1/3) MENSAJE DE ESPERA FLOTANTE --- */}
+          {waitMessage && (
+            <div
+              style={{
+                position: "absolute",
+                top: "20px",
+                left: "50%",
+                transform: "translateX(-50%)",
+                zIndex: 999, // Un poco menos que el de desgracia
+                background: "linear-gradient(135deg, #0288d1 0%, #01579b 100%)",
+                color: "white",
+                padding: "10px 24px",
+                borderRadius: "12px",
+                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)",
+                fontSize: "16px",
+                fontWeight: "bold",
+              }}
+            >
+              {waitMessage}
+            </div>
+          )}
+
           <main
             style={{
               display: "flex",
@@ -2748,6 +2929,45 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               
             </div>
           )}
+
+          {/* --- (2/3) MODAL DE VOTACIÓN (PARA TODOS) --- */}
+          <PlayerSelectionModal
+            show={isVoting}
+            title={`"${eventPlayerName}" jugó "Point your Suspicions"`}
+            message="¡Debes votar por un sospechoso! (No puedes votarte a ti mismo)"
+            // Filtramos al jugador actual de la lista de votables
+            players={opponents.filter((p) => p.id.toString() !== playerId)}
+            onSelectPlayer={(player) => handleVoteSubmit(player.id)}
+            // Opcional: ¿se puede cancelar? Si no, pon onCancel={null}
+            onCancel={() => {
+              /* no hacer nada o mostrar error */
+            }} 
+          />
+
+          {/* --- (3/3) MODAL DE REVELACIÓN (SOLO PARA SOSPECHOSO) --- */}
+          {/* Reutilizamos OneMoreSecretModal si es un wrapper, o creamos uno */}
+          <OneMoreSecretModal
+            show={showSecretRevealModal}
+            title="¡Eres el Sospechoso!"
+            message="Debes revelar uno de tus secretos para finalizar el evento."
+            onClose={() => {
+              /* No debería poder cerrarse sin elegir */
+            }}
+          >
+            {/* Pasamos el manager de secretos en "modo selección" */}
+            <div style={{ marginTop: "20px" }}>
+              <SecretsManager
+                isSelectionMode={true} // Prop para habilitar modo selección
+                onSecretSelect={(secretIndex) =>
+                  handleSecretRevealSubmit(secretIndex)
+                }
+                // Pasamos solo los secretos del jugador actual
+                secrets={mySecrets}
+                revealedIndexes={myRevealedSecretIndexes}
+                showOwner={false} // No necesitamos mostrar el dueño
+              />
+            </div>
+          </OneMoreSecretModal>
 
           
 

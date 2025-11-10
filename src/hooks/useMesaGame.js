@@ -1206,7 +1206,7 @@ function showCardPickerModal(hand = []) {
 
     setLoading(true);
     setError("");
-    setEventToPlay(null);
+    //setEventToPlay(null);
 
     try {
       const data = extraDataParam || {};
@@ -1216,18 +1216,36 @@ function showCardPickerModal(hand = []) {
         cardName: cardName,
         extraData: data
       });
+      const effect = response?.effect_applied;
+      const phase = effect?.phase;
+
+      // Si el evento devuelve una "fase", significa que es un evento
+      // de varios pasos y DEBE permanecer activo.
+      if (
+        phase === "voting" ||
+        phase === "conclusion" ||
+        phase === "selection" ||
+        phase === "selecting_cards"
+      ) {
+        console.log(`Evento ${cardName} en fase: ${phase}. Manteniendo activo.`);
+        // Aseguramos que la carta siga en el estado 'eventToPlay'
+        // para las siguientes llamadas (handleEventVoting, etc.)
+        setEventToPlay(card);
+      } else {
+        // Es un evento de un solo paso o ha terminado. Limpiamos.
+        console.log(`Evento ${cardName} completado o de un solo paso.`);
+        setEventToPlay(null);
+        setSelected([]);
+        setSelectedOpponentId(null);
+        await loadCards(true); // Limpiar selección
+      }
 
       // Recargar estado después de jugar el evento
       await loadCards();
       await refreshPlayedSets();
       await refreshTurnInfo(); // Actualizar info del turno (cartas_por_levantar, fase, etc.)
-
-      const phase = response?.effect_applied?.phase;
-      if (phase !== 'selection' && phase !== 'selecting_cards') {
-        setSelected([]);
-        setSelectedOpponentId(null);
-        await loadCards(true); // Limpiar selección después de jugar evento
-      }
+      setDiscardVersion(v => v + 1); // Forzar actualización de la pila de descarte
+      console.log("✅ Carta de evento jugada correctamente:", response);
     } catch (error) {
       setError(error.message || "Error al jugar la carta.");
     } finally {
@@ -1258,6 +1276,102 @@ function showCardPickerModal(hand = []) {
     } finally {
       setLoading(false);
       setPendingDiscardCard(false);
+    }
+  }
+
+  async function handleEventVoting(votes) {
+    if (!eventToPlay || eventToPlay.t !== "Point your Suspicions") {
+      setError("No hay un evento de 'Point your Suspicions' activo.");
+      return;
+    }
+    if (!votes || !Array.isArray(votes) || votes.length === 0) {
+      setError("Se requieren votos para continuar.");
+      return;
+    }
+
+    console.log("🗳️ Enviando votos (Fase 2) para 'Point your Suspicions':", votes);
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await gameService.playEventCard({
+        playerId: playerId,
+        gameId: gameId,
+        cardName: eventToPlay.t, // Usamos la carta guardada en el estado
+        extraData: {
+          phase: "conclusion",
+          votes: votes
+        }
+      });
+
+      console.log("Respuesta de Fase 2 (conclusión):", response);
+
+      // No limpiamos 'eventToPlay' porque falta la Fase 3.
+      // El WebSocket (manejado por la UI) recibirá el 'effect'
+      // y sabrá quién es el sospechoso.
+
+      // Recargamos estados
+      await loadCards();
+      await refreshPlayedSets();
+      await refreshTurnInfo();
+
+    } catch (error) {
+      setError(error.message || "Error al enviar los votos.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para "Point your Suspicions" - Fase 3: Revelar Secreto
+  async function handleEventReveal(suspectId, secretIndex) {
+    if (!eventToPlay || eventToPlay.t !== "Point your Suspicions") {
+      setError("No hay un evento de 'Point your Suspicions' activo.");
+      return;
+    }
+    if (suspectId === undefined || secretIndex === undefined) {
+       setError("Se requiere un sospechoso y un índice de secreto.");
+       return;
+    }
+    
+    console.log(`🤫 Enviando revelación (Fase 3). Sospechoso: ${suspectId}, Secreto: ${secretIndex}`);
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await gameService.playEventCard({
+        playerId: playerId,
+        gameId: gameId,
+        cardName: eventToPlay.t, // Usamos la carta guardada en el estado
+        extraData: {
+          phase: "reveal_secret",
+          suspect_id: Number(suspectId),
+          secret_index: Number(secretIndex)
+        }
+      });
+      
+      console.log("Respuesta de Fase 3 (revelado):", response);
+
+      // ¡AHORA SÍ! El evento ha terminado.
+      // El backend habrá descartado la carta y avanzado la fase del turno.
+      
+      // Limpiamos todo
+      setEventToPlay(null);
+      setSelected([]);
+      setSelectedOpponentId(null);
+
+      // Recargamos todo el estado
+      await loadCards(true); // Limpiar selección
+      await refreshPlayedSets();
+      await loadSecrets(); // Actualizar secretos (el del sospechoso)
+      await refreshTurnInfo(); // IMPORTANTE: coger la nueva fase de turno
+      
+      // Forzar recarga de todos los secretos con índices revelados
+      loadedSecretsRef.current = false; 
+
+    } catch (error) {
+      setError(error.message || "Error al revelar el secreto.");
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -1529,6 +1643,8 @@ function showCardPickerModal(hand = []) {
       handleStealRevealedSecret, // Nuevo - Robar secreto revelado
       setPendingOneMoreSecretCard, // Nuevo
       setSelectedOpponentId,
+      handleEventVoting,
+      handleEventReveal,
     },
     helpers: { HAND_TARGET, normalizeCards },
   };

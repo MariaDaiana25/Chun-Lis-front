@@ -2,14 +2,16 @@ import React from "react";
 import PropTypes from "prop-types";
 
 /**
- * Modal para seleccionar el jugador destino al que añadir el secreto oculto
- * para el efecto de "And then there was one more..."
+ * Modal genérico para seleccionar un jugador de una lista.
+ * Usado para:
+ * - Votar por un sospechoso ("Point your Suspicions")
+ * - Elegir un jugador para "And then there was one more..."
  */
 export default function PlayerSelectionModal({
   show,
-  playersList, // Lista de todos los jugadores en la partida
-  currentPlayerId, // ID del jugador actual para destacarlo
-  selectedSecret, // El secreto que se va a ocultar (para mostrar contexto)
+  title, // Prop nueva para el título
+  message, // Prop nueva para el mensaje/contexto
+  players, // Prop renombrada (antes playersList)
   onSelectPlayer,
   onCancel,
 }) {
@@ -30,7 +32,8 @@ export default function PlayerSelectionModal({
         justifyContent: "center",
         zIndex: 2000,
       }}
-      onClick={onCancel}
+      // Si no hay onCancel, no permitimos cerrar al hacer clic fuera
+      onClick={onCancel ? onCancel : () => {}}
     >
       <div
         className="modal-content"
@@ -43,211 +46,122 @@ export default function PlayerSelectionModal({
           maxHeight: "80vh",
           overflow: "auto",
           boxShadow: "0 10px 40px rgba(0, 0, 0, 0.5)",
-          border: "2px solid rgba(255, 255, 255, 0.1)",
         }}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()} // Evitar cierre
       >
-        <h2
+        {/* Título dinámico */}
+        <h3
           style={{
-            margin: "0 0 10px 0",
+            marginTop: 0,
+            marginBottom: "15px",
             color: "#ecf0f1",
             fontSize: "24px",
             textAlign: "center",
+            borderBottom: "2px solid #566573",
+            paddingBottom: "10px",
           }}
         >
-          👤 Elige el jugador destino
-        </h2>
+          {title}
+        </h3>
 
-        {selectedSecret && (
-          <div
+        {/* Mensaje/Contexto dinámico */}
+        {message && (
+          <p
             style={{
-              background: "rgba(46, 204, 113, 0.2)",
-              padding: "12px",
-              borderRadius: "8px",
-              marginBottom: "20px",
-              border: "1px solid rgba(46, 204, 113, 0.3)",
+              color: "#bdc3c7",
+              fontSize: "16px",
+              textAlign: "center",
+              lineHeight: 1.5,
+              marginBottom: "25px",
             }}
           >
-            <div
-              style={{
-                color: "#2ecc71",
-                fontSize: "12px",
-                fontWeight: "bold",
-                marginBottom: "4px",
-              }}
-            >
-              SECRETO SELECCIONADO:
-            </div>
-            <div
-              style={{ color: "#ecf0f1", fontSize: "16px", fontWeight: "600" }}
-            >
-              🔍 {selectedSecret.secretCard}
-            </div>
-            <div
-              style={{ color: "#95a5a6", fontSize: "12px", marginTop: "4px" }}
-            >
-              De: {selectedSecret.playerName}
-            </div>
-          </div>
+            {message}
+          </p>
         )}
 
-        <p
-          style={{
-            color: "#bdc3c7",
-            textAlign: "center",
-            marginBottom: "24px",
-            fontSize: "14px",
-          }}
-        >
-          Este secreto se añadirá{" "}
-          <strong style={{ color: "#f39c12" }}>oculto</strong> a los secretos
-          del jugador seleccionado
-        </p>
-
+        {/* Lista de Jugadores */}
         <div
+          className="player-list"
           style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "12px",
-            marginBottom: "20px",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+            gap: "15px",
+            marginBottom: "30px",
           }}
         >
-          {(playersList || []).map((player) => {
-            const isCurrentPlayer =
-              String(player.id) === String(currentPlayerId);
-            const isInSocialDisgrace =
-              player.is_in_social_disgrace || player.in_social_disgrace;
-
+          {/* Quitamos el filtro: el componente 'Mesa.jsx'
+            es ahora responsable de pasar la lista ya filtrada.
+          */}
+          {players.map((player) => {
+            if (!player) return null; // Control de seguridad
+            
             return (
               <div
                 key={player.id}
-                onClick={() => onSelectPlayer(player)}
+                className="player-card"
                 style={{
-                  background: isCurrentPlayer
-                    ? "rgba(52, 152, 219, 0.3)"
-                    : "rgba(52, 73, 94, 0.8)",
-                  padding: "16px",
-                  borderRadius: "12px",
-                  border: isCurrentPlayer
-                    ? "2px solid #3498db"
-                    : "2px solid rgba(255, 255, 255, 0.1)",
+                  background: "#4a637c",
+                  padding: "15px",
+                  borderRadius: "10px",
+                  textAlign: "center",
                   cursor: "pointer",
+                  border: "2px solid transparent",
                   transition: "all 0.2s ease",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "8px",
                 }}
                 onMouseEnter={(e) => {
-                  if (!isCurrentPlayer) {
-                    e.currentTarget.style.background =
-                      "rgba(52, 152, 219, 0.3)";
-                    e.currentTarget.style.borderColor = "#3498db";
-                  }
-                  e.currentTarget.style.transform = "translateY(-2px)";
+                  e.currentTarget.style.transform = "scale(1.05)";
+                  e.currentTarget.style.borderColor = "#3498db";
                 }}
                 onMouseLeave={(e) => {
-                  if (!isCurrentPlayer) {
-                    e.currentTarget.style.background = "rgba(52, 73, 94, 0.8)";
-                    e.currentTarget.style.borderColor =
-                      "rgba(255, 255, 255, 0.1)";
-                  }
-                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.transform = "scale(1)";
+                  e.currentTarget.style.borderColor = "transparent";
                 }}
+                onClick={() => onSelectPlayer(player)}
               >
                 <div
                   style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "8px",
+                    fontSize: "18px",
+                    fontWeight: "bold",
+                    color: "#ffffff",
+                    marginBottom: "8px",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
                   }}
                 >
-                  <span
-                    style={{
-                      color: "#ecf0f1",
-                      fontWeight: "bold",
-                      fontSize: "18px",
-                    }}
-                  >
-                    {isInSocialDisgrace && "🥲 "}
-                    {player.name || `Jugador ${player.id}`}
-                    {isCurrentPlayer && " (Tú)"}
-                  </span>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: "8px",
-                      alignItems: "center",
-                    }}
-                  >
-                    {isInSocialDisgrace && (
-                      <span
-                        style={{
-                          background: "rgba(231, 76, 60, 0.3)",
-                          color: "#e74c3c",
-                          padding: "4px 10px",
-                          borderRadius: "20px",
-                          fontSize: "11px",
-                          fontWeight: "bold",
-                        }}
-                      >
-                        DESGRACIA
-                      </span>
-                    )}
-                    {isCurrentPlayer && (
-                      <span
-                        style={{
-                          background: "rgba(52, 152, 219, 0.4)",
-                          color: "#3498db",
-                          padding: "4px 10px",
-                          borderRadius: "20px",
-                          fontSize: "11px",
-                          fontWeight: "bold",
-                        }}
-                      >
-                        YO
-                      </span>
-                    )}
-                  </div>
+                  {player.name}
                 </div>
-
-                <div style={{ color: "#95a5a6", fontSize: "13px" }}>
-                  Secretos:{" "}
-                  {Array.isArray(player.secrets) ? player.secrets.length : 0}
-                  {" | "}
-                  Revelados:{" "}
-                  {Array.isArray(
-                    player.revealed_secret_indexes?.[String(player.id)]
-                  )
-                    ? player.revealed_secret_indexes[String(player.id)].length
-                    : 0}
+                <div style={{ fontSize: "14px", color: "#bdc3c7" }}>
+                  Cartas: {player.hand_size ?? player.handSize ?? 0}
+                  {/* ... (puedes agregar más info si la tienes) ... */}
                 </div>
               </div>
             );
           })}
         </div>
 
-        <button
-          onClick={onCancel}
-          style={{
-            width: "100%",
-            padding: "12px",
-            background: "#e74c3c",
-            color: "white",
-            border: "none",
-            borderRadius: "8px",
-            fontSize: "16px",
-            fontWeight: "bold",
-            cursor: "pointer",
-            transition: "background 0.2s ease",
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.background = "#c0392b")}
-          onMouseLeave={(e) => (e.currentTarget.style.background = "#e74c3c")}
-        >
-          Cancelar
-        </button>
+        {/* Botón de Cancelar (Opcional) */}
+        {onCancel && (
+          <button
+            onClick={onCancel}
+            style={{
+              width: "100%",
+              padding: "12px",
+              background: "#e74c3c",
+              color: "white",
+              border: "none",
+              borderRadius: "8px",
+              fontSize: "16px",
+              fontWeight: "bold",
+              cursor: "pointer",
+              transition: "background 0.2s ease",
+            }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "#c0392b")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "#e74c3c")}
+          >
+            Cancelar
+          </button>
+        )}
       </div>
     </div>
   );
@@ -255,14 +169,9 @@ export default function PlayerSelectionModal({
 
 PlayerSelectionModal.propTypes = {
   show: PropTypes.bool.isRequired,
-  playersList: PropTypes.array,
-  currentPlayerId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  selectedSecret: PropTypes.shape({
-    playerId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-    playerName: PropTypes.string,
-    secretCard: PropTypes.string,
-    index: PropTypes.number,
-  }),
+  title: PropTypes.string.isRequired, // Es requerido
+  message: PropTypes.string, // Es opcional
+  players: PropTypes.array, // Renombrada de playersList
   onSelectPlayer: PropTypes.func.isRequired,
-  onCancel: PropTypes.func.isRequired,
+  onCancel: PropTypes.func, // Ya no es requerido
 };
