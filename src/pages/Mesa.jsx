@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import "../styles/mesa.css";
 
@@ -24,6 +24,7 @@ import WSService from "../services/WSService.js";
 import DiscardModal from "../components/mesa/DiscardModal.jsx";
 import OneMoreSecretModal from "../components/mesa/OneMoreSecretModal.jsx";
 import PlayerSelectionModal from "../components/mesa/PlayerSelectionModal.jsx";
+import DeadCardFollyModal from "../components/mesa/DeadCardFollyModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -89,7 +90,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     onAddCardSet,
     addSpecificCardToSet, // Nueva función
     refreshPlayedSets,
+    refreshTurnInfo,
     setDraftCards,
+    loadDraftCards,
     loadAllPlayersSecrets,
     loadSecrets,
     loadCards,
@@ -171,6 +174,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   
   // 🎭 Estado para solicitud de Ariadne Oliver (dueño del set debe revelar secreto)
   const [ariadneRevealRequest, setAriadneRevealRequest] = useState(null); // {requesterId, requesterName, setIndex}
+
+  // 🃏 Estados para Dead Card Folly (paso de cartas entre jugadores)
+  const [deadCardFollyPhase, setDeadCardFollyPhase] = useState(null); // null | "direction" | "card_selection"
+  const [deadCardFollyDirection, setDeadCardFollyDirection] = useState(null); // "left" | "right"
+  const [selectedCardForDeadCardFolly, setSelectedCardForDeadCardFolly] = useState(null); // índice de carta seleccionada
 
   // ¿Está el modal de votación abierto?
   const [isVoting, setIsVoting] = useState(false);
@@ -323,42 +331,71 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     loadAndOpenModal();
   }, [state.pendingOneMoreSecretCard, gameId, showOneMoreSecretModal]);
 
-  // Cargar lista de jugadores y refrescar periódicamente
-  useEffect(() => {
-    if (!gameId) return;
-    let cancelled = false;
-    const loadPlayers = async () => {
+  // Función para cargar lista de jugadores (useCallback para poder usarla en handlers de WebSocket)
+  const loadPlayers = useCallback(async () => {
+    try {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+      const res = await fetch(
+        `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
+        {
+          headers: { "X-Player-Id": String(playerId) },
+        }
+      );
+      if (!res.ok) {
+        setPlayersList([]);
+        return;
+      }
+      const data = await res.json();
+      setPlayersList(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.warn("No se pudieron cargar players:", e);
+      setPlayersList([]);
+    }
+  }, [gameId, playerId]);
+
+  // Función para recargar TODOS los secretos (propios + rivales) en tiempo real
+  const reloadAllSecrets = useCallback(async () => {
+    console.log("🔄 Recargando todos los secretos...");
+    
+    // Recargar secretos propios
+    await loadSecrets();
+    
+    // Recargar lista de jugadores para actualizar contadores
+    await loadPlayers();
+    
+    // Si el jugador es asesino o cómplice, recargar secretos de todos
+    if (myRole === "murderer" || myRole === "accomplice") {
+      const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
       try {
-        const baseUrl =
-          import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
         const res = await fetch(
           `${baseUrl}/player/game/${encodeURIComponent(gameId)}/players`,
           {
             headers: { "X-Player-Id": String(playerId) },
           }
         );
-        if (!res.ok) {
-          setPlayersList([]);
-          return;
-        }
-        const data = await res.json();
-        if (!cancelled) {
-          setPlayersList(Array.isArray(data) ? data : []);
+        if (res.ok) {
+          const players = await res.json();
+          await loadAllPlayersSecrets(players, true); // force reload
         }
       } catch (e) {
-        console.warn("No se pudieron cargar players:", e);
-        if (!cancelled) setPlayersList([]);
+        console.warn("No se pudieron recargar secretos de todos los jugadores:", e);
       }
-    };
+    }
+    
+    console.log("✅ Todos los secretos recargados");
+  }, [gameId, playerId, myRole, loadSecrets, loadPlayers, loadAllPlayersSecrets]);
 
+  // Cargar lista de jugadores y refrescar periódicamente
+  useEffect(() => {
+    if (!gameId) return;
+    
     loadPlayers();
     // Aumentar intervalo a 10 segundos para reducir carga
     const id = setInterval(loadPlayers, 10000);
     return () => {
-      cancelled = true;
       clearInterval(id);
     };
-  }, [gameId, playerId]);
+  }, [gameId, loadPlayers]);
 
   // Cargar secretos de todos los jugadores solo UNA VEZ cuando se detecta el rol
   useEffect(() => {
@@ -680,32 +717,85 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setRevealNotification(null);
     };
 
+    // Escuchar evento de fin de turno
+    const handleTurnEnded = async (data) => {
+      console.log("🔄 Evento turn_ended recibido:", data);
+      
+      // Actualizar información del turno actual
+      await refreshTurnInfo();
+      
+      // Recargar los sets jugados para todos los jugadores
+      await refreshPlayedSets();
+      
+      // Recargar el draft para sincronizar
+      await loadDraftCards();
+      
+      // Recargar la mano del jugador para sincronizar
+      await loadCards();
+      
+      // Recargar secretos (propios y rivales)
+      await reloadAllSecrets();
+      
+      // Mostrar notificación visual si el jugador actual terminó su turno
+      if (data.previous_player && String(data.previous_player) === localStorage.getItem("player_name")) {
+        setShowTurnEnded(true);
+        setTimeout(() => setShowTurnEnded(false), 2500);
+      }
+      
+      // Mostrar notificación para todos de quién es el turno actual
+      if (data.current_player) {
+        console.log(`🎯 Turno actual: ${data.current_player}`);
+      }
+    };
+
     // Escuchar actualizaciones del draft por WebSocket
-    const handleDraftUpdated = (data) => {
+    const handleDraftUpdated = async (data) => {
+      console.log("📦 Draft actualizado:", data);
       if (data.draft) {
         const normalized = normalizeCards(data.draft);
         setDraftCards(normalized);
+      } else {
+        // Si no viene el draft en el evento, recargarlo
+        await loadDraftCards();
       }
     };
 
     // Escuchar actualizaciones de sets jugados por WebSocket
-    const handleSetUpdated = (data) => {
-      refreshPlayedSets();
+    const handleSetUpdated = async (data) => {
+      console.log("🎴 Set actualizado/jugado:", data);
+      await refreshPlayedSets();
+      // También recargar la mano por si cambió
+      await loadCards();
+      // Recargar secretos por si cambiaron con el set
+      await reloadAllSecrets();
     };
 
     // Escuchar cuando se roba un set
-    const handleSetStolen = (data) => {
-      refreshPlayedSets();
+    const handleSetStolen = async (data) => {
+      console.log("🎭 Set robado:", data);
+      await refreshPlayedSets();
+      // Recargar la mano por si cambió
+      await loadCards();
+      // Recargar secretos por si cambiaron con el robo
+      await reloadAllSecrets();
     };
 
     // Escuchar cuando se descartan cartas
-    const handleDiscardCards = (data) => {
+    const handleDiscardCards = async (data) => {
+      console.log("🗑️ Cartas descartadas:", data);
       // Incrementar discardVersion para que TableCenter recargue las cartas descartadas
       setDiscardVersion((v) => v + 1);
+      // Recargar la mano por si cambió
+      await loadCards();
+      // Recargar secretos por si se descartaron cartas especiales
+      await reloadAllSecrets();
     };
 
-    const handleLoadSecrets = (data) => {
-      loadSecrets();
+    const handleLoadSecrets = async (data) => {
+      console.log("🔐 Actualización de secretos (robo/cambio):", data);
+      
+      // Usar la función centralizada para recargar todos los secretos
+      await reloadAllSecrets();
     };
 
     // Escuchar solicitud de revelación de detective
@@ -719,34 +809,34 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           requesterName: data.requester_name
         });
         setRequestedRevealMessage(`${data.requester_name} te ha solicitado que reveles un secreto`);
-        console.log(`🕵️ ${data.requester_name} te ha solicitado que reveles un secreto`);
+        console.log(`${data.requester_name} te ha solicitado que reveles un secreto`);
       }
       
       // Mostrar mensaje a todos los jugadores
-      console.log(`📢 ${data.message}`);
+      console.log(`${data.message}`);
     };
 
     // 🎭 Manejar solicitud de revelación de Ariadne Oliver
     const handleAriadneRevealRequest = (data) => {
-      console.log("🎭🎭🎭 WebSocket ARIADNE REVEAL REQUEST recibido:", data);
-      console.log("🎭 Mi player ID:", playerId);
-      console.log("🎭 Player ID del evento:", data.player_id);
-      console.log("🎭 ¿Soy yo?", data.player_id === playerId);
+      console.log("WebSocket ARIADNE REVEAL REQUEST recibido:", data);
+      console.log("Mi player ID:", playerId);
+      console.log("Player ID del evento:", data.player_id);
+      console.log("¿Soy yo?", data.player_id === playerId);
       
       // Si soy el dueño del set al que se agregó Ariadne
       if (data.player_id === playerId) {
-        console.log("🎭✅ SOY EL DUEÑO DEL SET - Guardando ariadneRevealRequest");
+        console.log("SOY EL DUEÑO DEL SET - Guardando ariadneRevealRequest");
         const requestData = {
           requesterId: data.requester_id,
           requesterName: data.requester_name,
           setIndex: data.set_index,
           message: data.message
         };
-        console.log("🎭 Datos del request:", requestData);
+        console.log("Datos del request:", requestData);
         setAriadneRevealRequest(requestData);
-        console.log(`🎭 ${data.requester_name} agregó Ariadne Oliver a tu set. Debes revelar un secreto.`);
+        console.log(`${data.requester_name} agregó Ariadne Oliver a tu set. Debes revelar un secreto.`);
       } else {
-        console.log("🎭❌ NO SOY EL DUEÑO DEL SET");
+        console.log("NO SOY EL DUEÑO DEL SET");
       }
       
       // Refrescar sets para mostrar Ariadne agregada
@@ -766,7 +856,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         }
       }
       
-      // Actualizar el jugador en la lista
+      // Actualizar el jugador en la lista (optimistic update)
       setPlayersList((prevList) => {
         return prevList.map((p) => {
           if (p.name === data.player_name || String(p.id) === String(data.player_id)) {
@@ -775,6 +865,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           return p;
         });
       });
+      
+      // Recargar lista completa desde el servidor para sincronizar
+      await loadPlayers();
       
       // Mostrar notificación visual
       setRevealNotification({
@@ -825,57 +918,73 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
 
     const handleSecretMoved = async (data) => {
       console.log(
-        "🔄 Secreto movido - data completa:",
+        "Secreto movido - data completa:",
         JSON.stringify(data, null, 2)
       );
 
-      // El efecto viene en data.effect
-      const effect = data.effect || data.effect_applied || {};
-      const targetPlayerId = effect.target_player_id;
-      const sourcePlayerId = effect.source_player_id;
-
-      console.log("🔍 Jugador actual:", playerId);
-      console.log("📍 Target player:", targetPlayerId);
-      console.log("📍 Source player:", sourcePlayerId);
-
-      const isTargetPlayer = Number(targetPlayerId) === Number(playerId);
-      const isSourcePlayer = Number(sourcePlayerId) === Number(playerId);
-
-      // Forzar múltiples recargas en paralelo para velocidad
-      const reloadPromises = [];
-
-      // TODOS los jugadores deben recargar la lista de jugadores (contadores)
-      reloadPromises.push(loadPlayers());
-
-      // Si eres el jugador involucrado (origen o destino), recargar tus secretos inmediatamente
-      if (isTargetPlayer || isSourcePlayer) {
-        console.log(
-          isTargetPlayer
-            ? "🎯 Eres el jugador destino - recargando secretos"
-            : "📤 Eres el jugador origen - recargando secretos"
-        );
-        reloadPromises.push(actions.loadSecrets());
-      }
-
-      // Recargar secretos de todos los jugadores para los modales
-      if (playersList && playersList.length > 0) {
-        reloadPromises.push(loadAllPlayersSecrets(playersList, true));
-      }
-
-      // Ejecutar todas las recargas en paralelo para máxima velocidad
-      await Promise.all(reloadPromises);
+      // Usar la función centralizada para recargar todos los secretos
+      await reloadAllSecrets();
+      
       console.log("✅ Actualización completa de secretos");
     };
 
+    const handleDeadCardFollySelectionStarted = (data) => {
+      console.log("💀💀💀 Dead Card Folly - Selección iniciada (broadcast directo):", data);
+      console.log("💀 Direction recibida:", data.direction);
+      console.log("💀 Player name:", data.player_name);
+      console.log("💀 Message:", data.message);
+      
+      // Guardar la dirección
+      const direction = data.direction;
+      if (direction) {
+        setDeadCardFollyDirection(direction);
+        console.log("💀 Dirección guardada:", direction);
+      }
+      
+      // Activar fase de selección de carta para TODOS los jugadores
+      setDeadCardFollyPhase("card_selection");
+      console.log("💀 Fase activada: card_selection");
+      
+      // Mostrar mensaje informativo
+      const directionText = direction === "left" ? "izquierda" : "derecha";
+      setWaitingRevealMessage(`${data.player_name} jugó Dead Card Folly. Todos deben pasar una carta a la ${directionText}`);
+      
+      setTimeout(() => {
+        setWaitingRevealMessage(null);
+      }, 5000);
+    };
+
+    const handleDeadCardFollyCompleted = async (data) => {
+      console.log("💀✅ Dead Card Folly completado - Recargando manos:", data);
+      
+      // Cerrar el modal si estaba abierto
+      setDeadCardFollyPhase(null);
+      setSelectedCardForDeadCardFolly(null);
+      
+      // Recargar las cartas de la mano
+      await loadCards();
+      
+      // Mostrar mensaje de confirmación
+      const directionText = data.direction === "left" ? "izquierda" : "derecha";
+      setWaitingRevealMessage(`Cartas intercambiadas hacia la ${directionText}`);
+      
+      setTimeout(() => {
+        setWaitingRevealMessage(null);
+      }, 3000);
+    };
+
     const handleEventPlayed = async (data) => {
-      console.log("🎴 Evento jugado:", data);
+      console.log("🎴 Evento jugado - DATA COMPLETA:", JSON.stringify(data, null, 2));
+      console.log("🎴 event_card_name:", data.event_card_name);
+      console.log("🎴 effect:", data.effect);
+      console.log("🎴 effect.phase:", data.effect?.phase);
 
       // Si es "And then there was one more...", recargar secretos
       if (data.event_card_name === "And then there was one more...") {
         await handleSecretMoved(data);
       }
 
-      const cardName = data.event_card_name;
+        const cardName = data.event_card_name;
       // Normalizar: algunos broadcasts usan 'effect' y otros 'effect_applied'
       const effect = data.effect || data.effect_applied || {};
       const phase = effect?.phase;
@@ -929,6 +1038,114 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         }
       }
       // Aquí se pueden agregar handlers para otros eventos específicos si es necesario
+
+      // 💀 Dead Card Folly - Fase de selección de dirección
+      if (data.event_card_name === "Dead Card Folly" && data.effect?.phase === "selecting_cards") {
+        console.log("💀 Dead Card Folly - Fase de selección de cartas iniciada");
+        console.log("Dirección:", data.effect?.direction);
+        
+        // Guardar la dirección que eligió el jugador activo
+        const direction = data.effect?.direction;
+        if (direction) {
+          setDeadCardFollyDirection(direction);
+        }
+        
+        // Mostrar el modal de selección de carta para TODOS los jugadores
+        setDeadCardFollyPhase("card_selection");
+        
+        // Mostrar mensaje informativo
+        const directionText = direction === "left" ? "izquierda" : "derecha";
+        setWaitingRevealMessage(`${data.player_name} jugó Dead Card Folly. Todos deben pasar una carta a la ${directionText}`);
+        
+        setTimeout(() => {
+          setWaitingRevealMessage(null);
+        }, 5000);
+      }
+
+      // 💀 Dead Card Folly - Esperando selecciones
+      if (data.event_card_name === "Dead Card Folly" && data.effect?.phase === "waiting_for_selections") {
+        console.log("💀 Dead Card Folly - Esperando selecciones de otros jugadores");
+        
+        // Actualizar mensaje de espera
+        const playersSelected = data.effect?.players_selected || 0;
+        const totalPlayers = data.effect?.total_players || 0;
+        
+        setWaitingRevealMessage(`Esperando selecciones (${playersSelected}/${totalPlayers})`);
+      }
+
+      // 💀 Dead Card Folly - Fase de intercambio completado
+      if (data.event_card_name === "Dead Card Folly" && data.effect?.phase === "card_swap") {
+        console.log("💀 Dead Card Folly - Intercambio de cartas completado");
+        
+        // Limpiar estados
+        setDeadCardFollyPhase(null);
+        setDeadCardFollyDirection(null);
+        setSelectedCardForDeadCardFolly(null);
+        
+        // Recargar mano de todos
+        await loadCards(true);
+        
+        // Mostrar mensaje de éxito
+        setWaitingRevealMessage("✅ Todas las cartas han sido intercambiadas correctamente");
+        
+        setTimeout(() => {
+          setWaitingRevealMessage(null);
+        }, 3000);
+      }
+
+      // Aquí se pueden agregar handlers para otros eventos específicos si es necesario
+    };
+
+    const handleSecretHidden = async (data) => {
+      console.log("🔒 Secreto ocultado por Parker Pyne:", data);
+      
+      // Mostrar notificación a todos los jugadores
+      const message = `${data.player_name} jugó Parker Pyne y ocultó un secreto de ${data.target_player_name}`;
+      setWaitingRevealMessage(message);
+      
+      // Limpiar el mensaje después de 4 segundos
+      setTimeout(() => {
+        setWaitingRevealMessage(null);
+      }, 4000);
+      
+      // Actualizar la lista de jugadores para ocultar el secreto
+      setPlayersList((prevList) => {
+        return prevList.map((p) => {
+          if (String(p.id) === String(data.target_player_id)) {
+            const updatedPlayer = { ...p };
+
+            // Asegurar que existe el array de secrets
+            if (Array.isArray(updatedPlayer.secrets)) {
+              updatedPlayer.secrets = updatedPlayer.secrets.map((secret, idx) => {
+                if (idx === data.secret_index) {
+                  // Ocultar el secreto
+                  return {
+                    revealed: false,
+                    is_revealed: false,
+                    visible: false,
+                    status: "hidden",
+                    type: null,
+                    value: null,
+                  };
+                }
+                return secret;
+              });
+            }
+
+            return updatedPlayer;
+          }
+          return p;
+        });
+      });
+
+      // Si el secreto ocultado pertenece al jugador actual, actualizar myRevealedSecretIndexes
+      if (String(data.target_player_id) === String(playerId)) {
+        setMyRevealedSecretIndexes((prev) => {
+          return prev.filter(idx => idx !== data.secret_index);
+        });
+      }
+
+      console.log("✅ Secreto ocultado correctamente - actualización de estado completa");
     };
 
     // --- MANEJADOR DE VOTOS (CLIENTE -> OWNER) ---
@@ -951,15 +1168,15 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       }
     };
 
-    
-
     WSService.on("secret_revealed", handleSecretRevealed);
+    WSService.on("secret_hidden", handleSecretHidden);
     WSService.on("murderer_revealed", handleMurdererRevealed);
     WSService.on("detective_reveal_requested", handleDetectiveRevealRequested);
     WSService.on("ariadne_reveal_request", handleAriadneRevealRequest);
     WSService.on("social_disgrace", handleSocialDisgrace);
     WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
     WSService.on("game_finished", handleGameFinished);
+    WSService.on("turn_ended", handleTurnEnded);
     WSService.on("draft_updated", handleDraftUpdated);
     WSService.on("set_played", handleSetUpdated);
     WSService.on("set_added_to", handleSetUpdated);
@@ -967,21 +1184,23 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("set_stolen", handleSetStolen);
     WSService.on("discard_cards", handleDiscardCards);
     WSService.on("player_update", handleLoadSecrets);
-    WSService.on("social_disgrace", handleSocialDisgrace);
-    WSService.on("removed_social_disgrace", handleRemovedSocialDisgrace);
     WSService.on("event_played", handleEventPlayed);
+    WSService.on("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
+    WSService.on("dead_card_folly_completed", handleDeadCardFollyCompleted);
     WSService.on("submit_vote", handleSubmitVote);       // ¡Nuevo listener!
     WSService.on("submit_reveal", handleSubmitReveal);   // ¡Nuevo listener!
 
     // Cleanup
     return () => {
       WSService.off("secret_revealed", handleSecretRevealed);
+      WSService.off("secret_hidden", handleSecretHidden);
       WSService.off("murderer_revealed", handleMurdererRevealed);
       WSService.off("detective_reveal_requested", handleDetectiveRevealRequested);
       WSService.off("ariadne_reveal_request", handleAriadneRevealRequest);
       WSService.off("social_disgrace", handleSocialDisgrace);
       WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
       WSService.off("game_finished", handleGameFinished);
+      WSService.off("turn_ended", handleTurnEnded);
       WSService.off("draft_updated", handleDraftUpdated);
       WSService.off("set_played", handleSetUpdated);
       WSService.off("set_added_to", handleSetUpdated);
@@ -989,13 +1208,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("set_stolen", handleSetStolen);
       WSService.off("discard_cards", handleDiscardCards);
       WSService.off("player_update", handleLoadSecrets);
-      WSService.off("social_disgrace", handleSocialDisgrace);
-      WSService.off("removed_social_disgrace", handleRemovedSocialDisgrace);
       WSService.off("event_played", handleEventPlayed);
+      WSService.off("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
+      WSService.off("dead_card_folly_completed", handleDeadCardFollyCompleted);
       WSService.off("submit_vote", handleSubmitVote);
       WSService.off("submit_reveal", handleSubmitReveal);
     };
-  }, [gameId, playerId, refreshPlayedSets, setDraftCards, normalizeCards, eventOwnerId, actions]);
+  }, [gameId, playerId, refreshPlayedSets, refreshTurnInfo, loadDraftCards, loadCards, loadSecrets,
+    loadAllPlayersSecrets, loadPlayers, reloadAllSecrets, myRole, setDraftCards, normalizeCards, eventOwnerId, actions]);
 
   useEffect(() => {
     // 1. No hacer nada si no soy el Event Owner
@@ -1074,6 +1294,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   // Estado para guardar el secreto a revelar después de jugar el set
   const [secretToRevealAfterSet, setSecretToRevealAfterSet] = useState(null);
   
+  // Estado para Parker Pyne: secreto revelado a ocultar
+  const [secretToHideAfterSet, setSecretToHideAfterSet] = useState(null); // { opponentId, secret, index }
+  
   // Estado para trackear carta detective pendiente de agregar a un set
   const [pendingDetectiveCard, setPendingDetectiveCard] = useState(null); 
   // { setId, cardId, cardLabel }
@@ -1138,6 +1361,29 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
   }, [selectedCardsTypes]);
 
+  // Detectar Parker Pyne (ocultar secreto revelado)
+  const isParkerPyneSet = useMemo(() => {
+    const cardTypes = selectedCardsTypes;
+    
+    if (cardTypes.length < 2) return false;
+    
+    // Filtrar comodines
+    const nonWildcards = cardTypes.filter(card => card !== "Harley Quin Wildcard");
+    
+    if (nonWildcards.length === 0) return false;
+    
+    const firstNonWildcard = nonWildcards[0];
+    const allSameType = nonWildcards.every(card => card === firstNonWildcard);
+    
+    // Es Parker Pyne si todas las cartas no-comodín son Parker Pyne
+    const isParkerPyne = firstNonWildcard === "Parker Pyne";
+    
+    // Validar combinaciones: 2 Parker Pyne o 1 Parker Pyne + 1 comodín
+    const validCombination = cardTypes.length >= 2 && allSameType;
+    
+    return allSameType && isParkerPyne && validCombination;
+  }, [selectedCardsTypes]);
+
   const isPoirotOrMissMarpleSet = useMemo(() => {
     const cardTypes = selectedCardsTypes;
     
@@ -1183,13 +1429,19 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setSecretToRevealAfterSet(null);
     }
     
+    // Limpiar secreto a ocultar si ya no es Parker Pyne Y no hay Parker Pyne pendiente
+    if (!isParkerPyneSet && secretToHideAfterSet && pendingDetectiveCard?.type !== 'HIDE_SECRET') {
+      console.log("🧹 Limpiando secreto a ocultar (ya no es Parker Pyne)");
+      setSecretToHideAfterSet(null);
+    }
+    
     // Limpiar jugador objetivo si ya no es un set REQUEST_REVEAL
     if (!isRequestRevealDetectiveSet.isSet && targetPlayerForReveal) {
       console.log("🧹 Limpiando jugador objetivo (ya no es un set REQUEST_REVEAL)");
       setTargetPlayerForReveal(null);
       setSelectedOpponentId(null);
     }
-  }, [isPoirotOrMissMarpleSet, secretToRevealAfterSet, pendingDetectiveCard, isRequestRevealDetectiveSet.isSet, targetPlayerForReveal]);
+  }, [isPoirotOrMissMarpleSet, secretToRevealAfterSet, pendingDetectiveCard, isRequestRevealDetectiveSet.isSet, targetPlayerForReveal, isParkerPyneSet, secretToHideAfterSet]);
   
   // En desgracia social: solo puede robar 1 vez, descartar 1 vez y finalizar turno
   const disableDraw =
@@ -1355,7 +1607,55 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         console.error("❌ Error al jugar set con efecto:", err);
         alert(err?.message || "Error al jugar set con efecto.");
       }
-    } else {
+    } 
+    // Si es un set de Parker Pyne y hay un secreto revelado seleccionado, ocultarlo
+    else if (isParkerPyneSet && secretToHideAfterSet) {
+      console.log("🎯 Parker Pyne jugado - Ocultando secreto:", secretToHideAfterSet);
+      
+      const { opponentId, index } = secretToHideAfterSet;
+      
+      // Asegurarse de que sean números
+      const targetPlayerId = Number(opponentId);
+      const targetSecretIndex = Number(index);
+      
+      console.log("📤 Enviando al backend:", {
+        effect_target_player_id: targetPlayerId,
+        effect_secret_index: targetSecretIndex,
+        tipos: {
+          targetPlayerId: typeof targetPlayerId,
+          targetSecretIndex: typeof targetSecretIndex
+        }
+      });
+      
+      try {
+        // Llamar al servicio con los parámetros del efecto
+        const response = await gameService.playSet({
+          game_id: gameId,
+          player_id: playerId,
+          card_ids: serverIds,
+          effect_target_player_id: targetPlayerId,
+          effect_secret_index: targetSecretIndex,
+        });
+        
+        console.log("✅ Set de Parker Pyne jugado y secreto ocultado:", response);
+        
+        // Recargar la mano del jugador (esto limpia las cartas jugadas)
+        await loadCards();
+        
+        // Limpiar estados de secreto
+        setSecretToHideAfterSet(null);
+        setSelectedOpponentSecret(null);
+        setSelectedMySecretIndex(null);
+        
+        // Refrescar sets jugados
+        await refreshPlayedSets();
+        
+      } catch (err) {
+        console.error("❌ Error al jugar Parker Pyne:", err);
+        alert(err?.message || "Error al ocultar secreto.");
+      }
+    } 
+    else {
       // Jugar set normal sin efecto
       await onJugarSet(serverIds);
     }
@@ -1370,6 +1670,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       
       // Verificar si la carta es Poirot o Miss Marple (REVEAL_SECRET)
       const isRevealSecretDetective = card.t === "Hercule Poirot" || card.t === "Miss Marple";
+      const isParkerPyneDetective = card.t === "Parker Pyne";
       
       // Verificar si la carta es REQUEST_REVEAL detective
       const isRequestRevealDetective = [
@@ -1412,6 +1713,16 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           cardId: card.t,
           cardServerId: actualServerId,
           type: 'REVEAL_SECRET'
+        });
+        setSetToAddCard(null); // Cerrar modal de selección de carta
+      } else if (isParkerPyneDetective) {
+        // Si es Parker Pyne, guardar pendiente y pedir selección de secreto revelado para ocultar
+        const actualServerId = card.serverId || card.id || card.t;
+        setPendingDetectiveCard({
+          setId: setId,
+          cardId: card.t,
+          cardServerId: actualServerId,
+          type: 'HIDE_SECRET'
         });
         setSetToAddCard(null); // Cerrar modal de selección de carta
       } else if (isRequestRevealDetective) {
@@ -1461,6 +1772,33 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     } catch (err) {
       console.error("Error al agregar carta detective:", err);
       // Mostrar error en consola en lugar de alert
+    }
+  };
+
+  // Función para confirmar agregar Parker Pyne después de seleccionar secreto revelado para ocultar
+  const handleConfirmAddParkerPyneCard = async () => {
+    try {
+      if (!pendingDetectiveCard || !secretToHideAfterSet) {
+        console.warn("⚠️ Falta información para completar la acción de Parker Pyne");
+        return;
+      }
+      
+      await addSpecificCardToSet({
+        setId: pendingDetectiveCard.setId,
+        cardServerId: pendingDetectiveCard.cardServerId,
+        effect_target_player_id: Number(secretToHideAfterSet.opponentId),
+        effect_secret_index: Number(secretToHideAfterSet.index)
+      });
+      
+      // Limpiar todos los estados
+      setPendingDetectiveCard(null);
+      setSecretToHideAfterSet(null);
+      setSelectedOpponentSecret(null);
+      setSelectedMySecretIndex(null);
+      await loadCards();
+      
+    } catch (err) {
+      console.error("Error al agregar Parker Pyne:", err);
     }
   };
 
@@ -1619,14 +1957,54 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
         String(prev.opponentId) === String(opponentId) &&
         prev.index === index
       ) {
-        // Si se deselecciona, limpiar también el secreto a revelar
+        // Si se deselecciona, limpiar también los secretos guardados
         setSecretToRevealAfterSet(null);
+        setSecretToHideAfterSet(null);
         return null;
       }
       
       // Si hay una carta detective REVEAL_SECRET pendiente, guardar el secreto para enviar con la carta
       if (pendingDetectiveCard && pendingDetectiveCard.type === 'REVEAL_SECRET') {
         setSecretToRevealAfterSet({ opponentId, index });
+        return { opponentId, index };
+      }
+      
+      // Si hay una carta detective HIDE_SECRET (Parker Pyne) pendiente, guardar el secreto revelado para ocultar
+      if (pendingDetectiveCard && pendingDetectiveCard.type === 'HIDE_SECRET') {
+        // Verificar que el secreto esté revelado
+        const opponent = opponents.find(p => String(p.id) === String(opponentId));
+        const secret = opponent?.secrets?.[index];
+        
+        if (secret && secret.revealed) {
+          setSecretToHideAfterSet({ 
+            opponentId, 
+            secret: secret.type || secret.value,
+            index 
+          });
+          return { opponentId, index };
+        } else {
+          console.warn("⚠️ Parker Pyne solo puede ocultar secretos REVELADOS");
+          return prev;
+        }
+      }
+      
+      // Si es un set de Parker Pyne, guardar el secreto REVELADO para ocultarlo después del set
+      if (isParkerPyneSet && selected.length > 0) {
+        // Verificar que el secreto esté revelado
+        const opponent = opponents.find(p => String(p.id) === String(opponentId));
+        const secret = opponent?.secrets?.[index];
+        
+        if (secret && secret.revealed) {
+          setSecretToHideAfterSet({ 
+            opponentId, 
+            secret: secret.type || secret.value,
+            index 
+          });
+        } else {
+          // Si no está revelado, mostrar mensaje
+          console.warn("⚠️ Parker Pyne solo puede ocultar secretos REVELADOS");
+          return prev;
+        }
         return { opponentId, index };
       }
       
@@ -1722,6 +2100,54 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const handleSelectMySecret = (index) => {
     console.log("🎯 handleSelectMySecret - índice seleccionado:", index);
     console.log("🎯 Estado actual ariadneRevealRequest:", ariadneRevealRequest);
+    console.log("🎯 ¿Es Parker Pyne?:", isParkerPyneSet);
+    console.log("🎯 ¿Pending detective card (HIDE_SECRET)?:", pendingDetectiveCard?.type === 'HIDE_SECRET');
+    
+    // Si hay una carta Parker Pyne pendiente de agregar a un set y el secreto está revelado
+    if (pendingDetectiveCard?.type === 'HIDE_SECRET' && myRevealedSecretIndexes.includes(index)) {
+      console.log("🎯 Parker Pyne pendiente: Seleccionando mi propio secreto revelado para ocultar");
+      
+      if (selectedMySecretIndex === index) {
+        console.log("🔄 Deseleccionando secreto propio");
+        setSecretToHideAfterSet(null);
+        setSelectedMySecretIndex(null);
+        return;
+      }
+      
+      const secret = mySecrets[index];
+      setSecretToHideAfterSet({ 
+        opponentId: playerId, // Mi propio ID
+        secret: secret,
+        index: index,
+        isOwnSecret: true // Flag para indicar que es secreto propio
+      });
+      setSelectedMySecretIndex(index);
+      return;
+    }
+    
+    // Si es Parker Pyne y el secreto está revelado, permitir selección para ocultar
+    if (isParkerPyneSet && myRevealedSecretIndexes.includes(index)) {
+      console.log("🎯 Parker Pyne: Seleccionando mi propio secreto revelado para ocultar");
+      
+      // Toggle: si ya está seleccionado, deseleccionar
+      if (selectedMySecretIndex === index) {
+        console.log("🔄 Deseleccionando secreto propio");
+        setSecretToHideAfterSet(null);
+        setSelectedMySecretIndex(null);
+        return;
+      }
+      
+      const secret = mySecrets[index];
+      setSecretToHideAfterSet({ 
+        opponentId: playerId, // Mi propio ID
+        secret: secret,
+        index: index,
+        isOwnSecret: true // Flag para indicar que es secreto propio
+      });
+      setSelectedMySecretIndex(index);
+      return;
+    }
+    
     setSelectedMySecretIndex((prev) => {
       const newValue = prev === index ? null : index;
       console.log("🎯 Nuevo selectedMySecretIndex:", newValue);
@@ -1890,7 +2316,10 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   };
 
   // Selección de jugador oponente (para pedirle que revele un secreto)
-  const [selectedOpponentId, setSelectedOpponentId] = useState(null);
+  // IMPORTANTE: Usar el estado del hook, no crear uno local
+  const selectedOpponentId = state.selectedOpponentId;
+  const setSelectedOpponentId = actions.setSelectedOpponentId;
+  
   const [showConfirmRevealRequest, setShowConfirmRevealRequest] =
     useState(false);
   // Nuevos estados para las acciones de jugador
@@ -2438,17 +2867,21 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   onSecretSelect={handleSelectMySecret}
                   selectedSecretIndex={selectedMySecretIndex}
                   revealedSecretIndexes={myRevealedSecretIndexes}
+                  allowSelectRevealed={isParkerPyneSet || (pendingDetectiveCard?.type === 'HIDE_SECRET')}
                   onJugarEvent={() => onJugarEvent(null)}
                   disableJugarEvent={state.disableJugarEvent || inSocialDisgrace}
                   disableJugarSet={
                     disablePlaySet ||
                     (isPoirotOrMissMarpleSet && !secretToRevealAfterSet) ||
-                    (isRequestRevealDetectiveSet.isSet && !targetPlayerForReveal)
+                    (isRequestRevealDetectiveSet.isSet && !targetPlayerForReveal) ||
+                    (isParkerPyneSet && !secretToHideAfterSet)
                   }
                   hasSecretToReveal={secretToRevealAfterSet !== null}
                   playSetButtonText={
                     secretToRevealAfterSet !== null 
                       ? "Jugar Set y Revelar Secreto"
+                      : secretToHideAfterSet !== null
+                      ? "Jugar Parker Pyne y Ocultar Secreto"
                       : targetPlayerForReveal !== null
                       ? `Solicitar Revelación a ${opponents.find(p => p.id === targetPlayerForReveal)?.name || 'jugador'}`
                       : "Jugar Set"
@@ -2522,7 +2955,32 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                 animation: "pulse 2s infinite",
               }}
             >
-              🔍 Selecciona un secreto de un rival para revelar
+              Selecciona un secreto de un rival para revelar
+            </div>
+          )}
+          
+          {/* Mensaje de ayuda para Parker Pyne */}
+          {isParkerPyneSet && selected.length > 0 && !secretToHideAfterSet && (
+            <div
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                background: "rgba(218, 165, 32, 0.95)",
+                color: "white",
+                padding: "20px 30px",
+                borderRadius: "12px",
+                fontSize: "18px",
+                fontWeight: "bold",
+                textAlign: "center",
+                boxShadow: "0 8px 24px rgba(218, 165, 32, 0.6)",
+                zIndex: 1500,
+                border: "3px solid rgba(255, 255, 255, 0.3)",
+                animation: "pulse 2s infinite",
+              }}
+            >
+              Selecciona un secreto REVELADO (tuyo o de un rival) para ocultarlo
             </div>
           )}
           
@@ -2548,31 +3006,6 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               }}
             >
               🕵️ Selecciona un jugador rival haciendo clic en su nombre
-            </div>
-          )}
-          
-          {/* Mensaje de ayuda para agregar carta detective a set */}
-          {hasDetectiveCardToAdd && !secretToRevealAfterSet && !selectedOpponentId && !pendingDetectiveCard && (
-            <div
-              style={{
-                position: "absolute",
-                top: "50%",
-                left: "50%",
-                transform: "translate(-50%, -50%)",
-                background: "rgba(233, 30, 99, 0.95)",
-                color: "white",
-                padding: "20px 30px",
-                borderRadius: "12px",
-                fontSize: "18px",
-                fontWeight: "bold",
-                textAlign: "center",
-                boxShadow: "0 8px 24px rgba(233, 30, 99, 0.6)",
-                zIndex: 1501,
-                border: "3px solid rgba(255, 255, 255, 0.3)",
-                animation: "pulse 2s infinite",
-              }}
-            >
-              🔍 Selecciona un secreto de un rival antes de agregar Poirot/Miss Marple
             </div>
           )}
           
@@ -2623,6 +3056,31 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               }}
             >
               🕵️ Ahora selecciona un jugador rival haciendo clic en su nombre para solicitar revelación
+            </div>
+          )}
+          
+          {/* Mensaje cuando hay Parker Pyne (HIDE_SECRET) pendiente de agregar */}
+          {pendingDetectiveCard && pendingDetectiveCard.type === 'HIDE_SECRET' && !secretToHideAfterSet && (
+            <div
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%, -50%)",
+                background: "rgba(156, 39, 176, 0.95)",
+                color: "white",
+                padding: "20px 30px",
+                borderRadius: "12px",
+                fontSize: "18px",
+                fontWeight: "bold",
+                textAlign: "center",
+                boxShadow: "0 8px 24px rgba(156, 39, 176, 0.6)",
+                zIndex: 1501,
+                border: "3px solid rgba(255, 255, 255, 0.3)",
+                animation: "pulse 2s infinite",
+              }}
+            >
+              🔒 Ahora selecciona un secreto REVELADO que quieres ocultar con Parker Pyne
             </div>
           )}
 
@@ -2804,6 +3262,39 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                   }}
                 >
                   🕵️ Agregar {pendingDetectiveCard.cardId} y Solicitar Revelación a {opponents.find(p => p.id === selectedOpponentId)?.name || 'jugador'}
+                </button>
+              )}
+              
+              {/* Botón: Agregar Parker Pyne (HIDE_SECRET) y Ocultar Secreto */}
+              {pendingDetectiveCard && pendingDetectiveCard.type === 'HIDE_SECRET' && secretToHideAfterSet && (
+                <button
+                  onClick={handleConfirmAddParkerPyneCard}
+                  style={{
+                    padding: "12px 20px",
+                    background: "linear-gradient(135deg, #9c27b0, #7b1fa2)",
+                    color: "white",
+                    border: "2px solid rgba(156, 39, 176, 0.5)",
+                    borderRadius: "10px",
+                    cursor: "pointer",
+                    fontSize: "15px",
+                    fontWeight: 700,
+                    boxShadow: "0 4px 12px rgba(156, 39, 176, 0.6)",
+                    transition: "all 0.2s",
+                    whiteSpace: "nowrap",
+                    animation: "pulse-purple 2s ease-in-out infinite",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = "translateY(-2px) scale(1.05)";
+                    e.currentTarget.style.boxShadow =
+                      "0 6px 16px rgba(156, 39, 176, 0.8)";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = "translateY(0) scale(1)";
+                    e.currentTarget.style.boxShadow =
+                      "0 4px 12px rgba(156, 39, 176, 0.6)";
+                  }}
+                >
+                  🔒 Agregar Parker Pyne y Ocultar Secreto
                 </button>
               )}
 
@@ -3123,24 +3614,186 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
             </div>
           )}
 
-          {state.eventToPlay && state.eventToPlay.t === "Dead card folly" && (
-            <div className="modal-overlay">
-              <div className="modal-content">
-                <h3>Jugar "Dead Card Folly"</h3>
-                <p>Elige la dirección para pasar las cartas:</p>
-                <button onClick={() => onJugarEvent({ direction: "left" })}>
-                  Pasar a la Izquierda
-                </button>
-                <button onClick={() => onJugarEvent({ direction: "right" })}>
-                  Pasar a la Derecha
-                </button>
-                <button onClick={cancelEvent}>
-                  {" "}
-                  {/* Usa la acción del hook */}
+          {state.eventToPlay && (state.eventToPlay.t === "Dead Card Folly" || state.eventToPlay.t === "Dead card folly") && deadCardFollyPhase !== "card_selection" && (
+            <div className="modal-overlay" style={{
+              position: "fixed",
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              backgroundColor: "rgba(0, 0, 0, 0.8)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              zIndex: 200
+            }}>
+              <div className="modal-content" style={{
+                background: "linear-gradient(135deg, #1a1a2e 0%, #16213e 100%)",
+                color: "#fff",
+                padding: "30px 40px",
+                borderRadius: "16px",
+                border: "2px solid #0f3460",
+                boxShadow: "0 8px 32px rgba(0, 0, 0, 0.5)",
+                maxWidth: "500px",
+                textAlign: "center"
+              }}>
+                <h3 style={{
+                  fontSize: "24px",
+                  marginBottom: "15px",
+                  color: "#e94560",
+                  textShadow: "0 2px 4px rgba(0,0,0,0.3)"
+                }}>
+                  💀 Dead Card Folly
+                </h3>
+                <p style={{
+                  fontSize: "16px",
+                  marginBottom: "25px",
+                  lineHeight: "1.5",
+                  color: "#ddd"
+                }}>
+                  Todos los jugadores deben pasar una carta.<br />
+                  <strong>Elige la dirección:</strong>
+                </p>
+                <div style={{ display: "flex", gap: "15px", justifyContent: "center" }}>
+                  <button onClick={async () => {
+                    try {
+                      console.log("🎯 Enviando dirección: left");
+                      const response = await onJugarEvent({ direction: "left" });
+                      console.log("📦 Respuesta del backend:", response);
+                      
+                      // Activar inmediatamente la fase de selección para el jugador activo
+                      setDeadCardFollyDirection("left");
+                      setDeadCardFollyPhase("card_selection");
+                      
+                      // El WebSocket se encargará de notificar a los demás jugadores
+                    } catch (error) {
+                      console.error("❌ Error al enviar dirección:", error);
+                      alert("Error al jugar la carta: " + (error.message || "Error desconocido"));
+                    }
+                  }} style={{
+                    background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                    color: "#fff",
+                    padding: "12px 24px",
+                    fontSize: "16px",
+                    border: "none",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    transition: "transform 0.2s, box-shadow 0.2s",
+                    fontWeight: "bold"
+                  }} onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "scale(1.05)";
+                    e.currentTarget.style.boxShadow = "0 4px 20px rgba(102, 126, 234, 0.5)";
+                  }} onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "scale(1)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}>
+                    ⬅️ Izquierda
+                  </button>
+                  <button onClick={async () => {
+                    try {
+                      console.log("🎯 Enviando dirección: right");
+                      const response = await onJugarEvent({ direction: "right" });
+                      console.log("📦 Respuesta del backend:", response);
+                      
+                      // Activar inmediatamente la fase de selección para el jugador activo
+                      setDeadCardFollyDirection("right");
+                      setDeadCardFollyPhase("card_selection");
+                      
+                      // El WebSocket se encargará de notificar a los demás jugadores
+                    } catch (error) {
+                      console.error("❌ Error al enviar dirección:", error);
+                      alert("Error al jugar la carta: " + (error.message || "Error desconocido"));
+                    }
+                  }} style={{
+                    background: "linear-gradient(135deg, #f093fb 0%, #f5576c 100%)",
+                    color: "#fff",
+                    padding: "12px 24px",
+                    fontSize: "16px",
+                    border: "none",
+                    borderRadius: "8px",
+                    cursor: "pointer",
+                    transition: "transform 0.2s, box-shadow 0.2s",
+                    fontWeight: "bold"
+                  }} onMouseOver={(e) => {
+                    e.currentTarget.style.transform = "scale(1.05)";
+                    e.currentTarget.style.boxShadow = "0 4px 20px rgba(245, 87, 108, 0.5)";
+                  }} onMouseOut={(e) => {
+                    e.currentTarget.style.transform = "scale(1)";
+                    e.currentTarget.style.boxShadow = "none";
+                  }}>
+                    Derecha ➡️
+                  </button>
+                </div>
+                <button onClick={() => {
+                  cancelEvent();
+                  setDeadCardFollyPhase(null);
+                  setDeadCardFollyDirection(null);
+                }} style={{
+                  marginTop: "20px",
+                  background: "#444",
+                  color: "#fff",
+                  padding: "8px 16px",
+                  border: "none",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                  fontSize: "14px"
+                }}>
                   Cancelar
                 </button>
               </div>
             </div>
+          )}
+
+          {/* Modal de selección de carta para Dead Card Folly */}
+          {deadCardFollyPhase === "card_selection" && deadCardFollyDirection && (
+            <DeadCardFollyModal
+              myHand={myHand}
+              direction={deadCardFollyDirection}
+              onConfirm={async (cardIndex) => {
+                setSelectedCardForDeadCardFolly(cardIndex);
+                
+                // Enviar selección individual al backend
+                try {
+                  const response = await gameService.playEventCard({
+                    gameId: gameId,
+                    playerId: playerId,
+                    cardName: "Dead Card Folly",
+                    extraData: {
+                      direction: deadCardFollyDirection,
+                      card_index: cardIndex  // Enviar solo el índice del jugador actual
+                    }
+                  });
+                  
+                  console.log("✅ Selección enviada al backend:", response);
+                  
+                  // Si la respuesta indica que todos ya seleccionaron, limpiar estados
+                  if (response?.effect_applied?.phase === "card_swap") {
+                    console.log("✅ Todos han seleccionado, intercambio completado");
+                    setDeadCardFollyPhase(null);
+                    setDeadCardFollyDirection(null);
+                    setSelectedCardForDeadCardFolly(null);
+                    await loadCards(true);
+                  } else {
+                    // Aún esperando que otros seleccionen
+                    console.log("⏳ Esperando selecciones de otros jugadores");
+                    setWaitingRevealMessage(
+                      `Esperando selecciones (${response?.effect_applied?.players_selected || 1}/${response?.effect_applied?.total_players || "?"})`
+                    );
+                    
+                    // El modal se cierra pero el estado se mantiene para que el WS pueda reaccionar
+                    setDeadCardFollyPhase("waiting");
+                  }
+                } catch (error) {
+                  console.error("Error al enviar carta seleccionada:", error);
+                  alert("Error al enviar la carta: " + (error.message || "Error desconocido"));
+                }
+              }}
+              onCancel={() => {
+                setDeadCardFollyPhase(null);
+                setDeadCardFollyDirection(null);
+                setSelectedCardForDeadCardFolly(null);
+              }}
+            />
           )}
 
           {/*Modal del gestor de secretos */}

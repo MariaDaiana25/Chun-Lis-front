@@ -38,6 +38,9 @@ export default function PlayerHand({
   // Props para el botón de jugar set con revelación de secreto
   hasSecretToReveal = false,
   playSetButtonText = "Jugar Set",
+  
+  // Nuevo prop: permite seleccionar secretos revelados (para Parker Pyne)
+  allowSelectRevealed = false,
 }) {
   // Función auxiliar para elegir imagen del secreto
   const pickSecretImg = (secret) => {
@@ -73,6 +76,9 @@ export default function PlayerHand({
       <div className="secrets">
         {secrets.map((secret, i) => {
           const isRevealed = Array.isArray(revealedSecretIndexes) && revealedSecretIndexes.includes(i);
+          const canSelect = onSecretSelect && (allowSelectRevealed || !isRevealed);
+          const isSelected = selectedSecretIndex === i;
+          
           return (
             <div
               key={i}
@@ -89,45 +95,71 @@ export default function PlayerHand({
                 height={94}
                 style={{
                   borderRadius: "8px",
-                  boxShadow:
-                    selectedSecretIndex === i
-                      ? "0 8px 16px rgba(0,0,0,0.35)"
-                      : "0 2px 8px rgba(0,0,0,0.18)",
-                  cursor: onSecretSelect && !isRevealed ? "pointer" : "default",
-                  transform:
-                    selectedSecretIndex === i
-                      ? "translateY(-12px) scale(1.05)"
-                      : "translateY(0) scale(1)",
+                  boxShadow: isSelected
+                    ? "0 8px 16px rgba(218, 165, 32, 0.8)"
+                    : canSelect && isRevealed && allowSelectRevealed
+                    ? "0 4px 12px rgba(218, 165, 32, 0.5)"
+                    : "0 2px 8px rgba(0,0,0,0.18)",
+                  cursor: canSelect ? "pointer" : "default",
+                  transform: isSelected
+                    ? "translateY(-12px) scale(1.05)"
+                    : "translateY(0) scale(1)",
                   transition: "transform 120ms ease, box-shadow 120ms ease",
                   filter: isRevealed ? "brightness(1.2)" : "none",
                   opacity: isRevealed ? 0.9 : 1,
+                  border: isSelected && allowSelectRevealed && isRevealed 
+                    ? "3px solid rgba(218, 165, 32, 1)" 
+                    : "none",
                 }}
                 onClick={() => {
-                  if (typeof onSecretSelect === "function" && !isRevealed) {
+                  if (canSelect) {
                     onSecretSelect(i);
                   }
                 }}
               />
               {isRevealed && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: "50%",
-                    left: "50%",
-                    transform: "translate(-50%, -50%)",
-                    width: "40px",
-                    height: "40px",
-                    background: "rgba(0, 0, 0, 0.7)",
-                    borderRadius: "50%",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    pointerEvents: "none",
-                    border: "2px solid rgba(255, 215, 0, 0.8)",
-                  }}
-                >
-                  <span style={{ fontSize: "24px", color: "gold" }}>👁️</span>
-                </div>
+                <>
+                  {/* Overlay semi-transparente sobre toda la carta */}
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      background: allowSelectRevealed 
+                        ? "rgba(218, 165, 32, 0.3)" 
+                        : "rgba(0, 0, 0, 0.4)",
+                      borderRadius: "8px",
+                      pointerEvents: "none",
+                      animation: allowSelectRevealed ? "pulse 2s infinite" : "none",
+                    }}
+                  />
+                  {/* Ojo pequeño en la esquina superior derecha */}
+                  <div
+                    style={{
+                      position: "absolute",
+                      top: "4px",
+                      right: "4px",
+                      width: "24px",
+                      height: "24px",
+                      background: allowSelectRevealed 
+                        ? "rgba(218, 165, 32, 0.9)" 
+                        : "rgba(0, 0, 0, 0.8)",
+                      borderRadius: "50%",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      pointerEvents: "none",
+                      border: allowSelectRevealed 
+                        ? "2px solid rgba(255, 215, 0, 1)"
+                        : "1px solid rgba(255, 215, 0, 0.8)",
+                      fontSize: "14px",
+                    }}
+                  >
+                    👁️
+                  </div>
+                </>
               )}
             </div>
           );

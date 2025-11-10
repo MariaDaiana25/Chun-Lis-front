@@ -10,6 +10,7 @@ export const EFFECT_TYPES = {
   DRAW_EXTRA: "draw_extra",              // Robar cartas adicionales
   REVEAL_SECRET: "reveal_secret",        // Revelar secreto de oponente (tú eliges cuál)
   REQUEST_REVEAL_SECRET: "request_reveal_secret", // Solicitar que oponente revele un secreto (él elije)
+  HIDE_SECRET: "hide_secret",            // Ocultar secreto revelado de oponente
   EXCHANGE_DRAFT: "exchange_draft",      // Intercambiar cartas con draft
   FORCE_DISCARD: "force_discard",        // Forzar descarte a oponente
   PROTECTION: "protection",              // Protección contra robos
@@ -72,15 +73,14 @@ export const DETECTIVE_EFFECTS = {
     name: "Parker Pyne",
     requiredCards: 2,
     effect: {
-      type: EFFECT_TYPES.FORCE_DISCARD,
+      type: EFFECT_TYPES.HIDE_SECRET,
       targetRequired: true,
-      targetType: "opponent",
-      amount: 1,
-      description: "Elige un oponente para que descarte 1 carta",
+      targetType: "opponent_revealed_secret",
+      description: "Elige un secreto revelado de un oponente para ocultarlo (remover social disgrace)",
       icon: "🎯",
-      automatic: false, // Requiere elegir objetivo
+      automatic: false, // Requiere elegir objetivo y secreto revelado
     },
-    message: "Parker Pyne soluciona problemas: ¡Un oponente debe descartar!",
+    message: "Parker Pyne soluciona problemas: ¡Oculta un secreto revelado!",
     color: "#DAA520" // Dorado
   },
 
