@@ -55,12 +55,13 @@ const createWSService = () => {
             console.log('📨 WebSocket mensaje:', event.data);
             const data = JSON.parse(event.data);
             console.log('📋 Datos parseados:', data);
-            
-            if (data.event) {
-              console.log(`🎯 Emitiendo evento: ${data.event}`);
-              emit(data.event, data);
+            // Compatibilidad: usar data.event o data.type como nombre de evento
+            const eventName = data.event || data.type;
+            if (eventName) {
+              console.log(`🎯 Emitiendo evento: ${eventName}`);
+              emit(eventName, data);
             } else {
-              console.warn('Mensaje WebSocket sin campo event:', data);
+              console.warn('Mensaje WebSocket sin campo event ni type:', data);
             }
           } catch (error) {
             console.error('Error parsing WebSocket message:', error, 'Raw data:', event.data);
