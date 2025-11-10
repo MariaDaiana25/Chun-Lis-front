@@ -1279,8 +1279,6 @@ function showCardPickerModal(hand = []) {
 
   // Handler para "Point your Suspicions" - Fase 2: Enviar MI VOTO
   async function submitEventVote(votedPlayerId) {
-    // Si no tenemos la carta en el estado local (por ejemplo clientes que
-    // recibieron el broadcast y no la jugaron), usamos el nombre directo.
     const cardName = eventToPlay?.t || "Point your Suspicions";
 
     if (votedPlayerId === undefined) {
@@ -1292,20 +1290,19 @@ function showCardPickerModal(hand = []) {
     setLoading(true);
     setError("");
 
-  try {
+    try {
       // CADA jugador llama a playEventCard para enviar su voto
-      // El 'playerId' (quién soy yo) ya se envía dentro de playEventCard
+      // Ahora usamos "voted_player_id" en lugar de "votes" (estilo Dead Card Folly)
       const payload = {
         playerId: playerId,
         gameId: gameId,
         cardName: cardName,
-        extraData: { votes: [votedPlayerId] },
+        extraData: { voted_player_id: parseInt(votedPlayerId) },
       };
       console.log("🗳️ Enviando payload de voto:", payload);
       const response = await gameService.playEventCard(payload);
 
       console.log("Respuesta de mi voto:", response);
-      // Devolver la respuesta para que el llamador pueda tomar acciones (optimistic UI)
       return response;
     } catch (error) {
       setError(error.message || "Error al enviar el voto.");
