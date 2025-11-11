@@ -25,7 +25,7 @@ import DiscardModal from "../components/mesa/DiscardModal.jsx";
 import OneMoreSecretModal from "../components/mesa/OneMoreSecretModal.jsx";
 import PlayerSelectionModal from "../components/mesa/PlayerSelectionModal.jsx";
 import PointSuspicionVoteModal from "../components/PointSuspicionVoteModal.jsx";
-import DeadCardFollyModal from "../components/mesa/DeadCardFollyModal.jsx";
+import CardsOffTheTableModal from "../components/mesa/CardsOffTheTableModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -81,6 +81,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     accompliceInfo,
     allPlayersSecrets,
     discardVersion,
+    showCardsOffTheTableModal,
+    pendingCardsOffTheTableCard,
   } = state;
 
   const {
@@ -99,6 +101,9 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     loadCards,
     onJugarEvent, // <--- ¡Asegúrate de que esta línea exista!
     cancelEvent,
+    setShowCardsOffTheTableModal,
+    setPendingCardsOffTheTableCard,
+    handleCardsOffTheTableConfirm,
   } = actions;
   const { HAND_TARGET, normalizeCards } = helpers;
 
@@ -4499,6 +4504,20 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               pickMode={true}
               onClose={() => actions.setShowDiscardModal(false)}
               onPick={actions.handlePickDiscardCard}
+            />
+          )}
+
+          {/* Modal para "Cards off the table" */}
+          {showCardsOffTheTableModal && (
+            <CardsOffTheTableModal
+              show={showCardsOffTheTableModal}
+              playersList={playersList}
+              currentPlayerId={playerId}
+              onSelectPlayer={handleCardsOffTheTableConfirm}
+              onCancel={() => {
+                setShowCardsOffTheTableModal(false);
+                setPendingCardsOffTheTableCard(null);
+              }}
             />
           )}
 
