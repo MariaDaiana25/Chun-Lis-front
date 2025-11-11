@@ -26,6 +26,7 @@ import OneMoreSecretModal from "../components/mesa/OneMoreSecretModal.jsx";
 import PlayerSelectionModal from "../components/mesa/PlayerSelectionModal.jsx";
 import PointSuspicionVoteModal from "../components/PointSuspicionVoteModal.jsx";
 import CardsOffTheTableModal from "../components/mesa/CardsOffTheTableModal.jsx";
+import DeadCardFollyModal from "../components/mesa/DeadCardFollyModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
