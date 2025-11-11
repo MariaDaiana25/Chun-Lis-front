@@ -173,7 +173,11 @@ export default function PlayedSets({
                       <div className="ps-card-row">
                       <button
                         className="ps-add-btn"
-                        onClick={() => onAddCard({ setId: String(s.id ?? s.set_id ?? "") })}
+                        onClick={() => onAddCard({ 
+                          setId: String(s.id ?? s.set_id ?? ""),
+                          player_id: s.player_id,  // Pasar el dueño del set para Ariadne Oliver
+                          playerId: s.player_id    // Alias por compatibilidad
+                        })}
                       >
                         Agregar carta
                       </button>

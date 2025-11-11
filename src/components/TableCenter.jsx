@@ -6,8 +6,6 @@ const DECK_H = 170;
 
 export default function TableCenter({
   remainingDeck,
-  mesaSets = [],
-  onOpenSets,
   gameId,
   playerId,
   discardAmount = 3, // default n
@@ -16,23 +14,6 @@ export default function TableCenter({
   const [showDiscard, setShowDiscard] = useState(false);
   const [lastDiscardedId, setLastDiscardedId] = useState(null);
   const ended = Number.isFinite(remainingDeck) && remainingDeck <= 0;
-
-function normalizeLabel(label) {
-  if (!label) return "?";
-  return label
-    .replace(/_/g, " ") // reemplaza guiones bajos por espacios
-    .replace(/\b\w/g, (c) => c.toUpperCase()) // capitaliza cada palabra
-    .trim();
-}
-
-  const normalizedMesaSets = mesaSets.map((set) => ({
-    ...set,
-    playerName: set.player_name || set.playerName || `Jugador ${set.playerId}`,
-    cards: (set.cards || []).map((c) => ({
-      id: c.id,
-      label: normalizeLabel(c.label || c.name || c.t || c.id || "?"),
-    })),
-  }));
 
   // Fetch last discarded card ID
   useEffect(() => {
@@ -57,10 +38,7 @@ function normalizeLabel(label) {
   return (
     <div
       style={{
-        position: "absolute",
-        left: "50%",
-        top: "50%",
-        transform: "translate(-50%, -50%)",
+        //border: "2px solid rgba(2, 9, 200, 1)",
         display: "grid",
         gridTemplateColumns: "auto auto",
         gap: "24px",
@@ -76,69 +54,21 @@ function normalizeLabel(label) {
 
       {/* Carta de DESCARTE (clickeable, muestra última carta) */}
       <div>
-        <div style={{ cursor: "pointer" }} onClick={() => setShowDiscard(true)}>
+        <div
+          style={{ cursor: "pointer" }} // <-- CAMBIO: cursor
+          onClick={() => setShowDiscard(true)} // <-- CAMBIO: onClick
+        >
           <Card label={lastDiscardedId || "DESCARTE"} w={DECK_W} h={DECK_H} />
         </div>
+
+        {/* CAMBIO: Renderizado condicional del modal */}
         {showDiscard && (
           <DiscardModal
             gameId={gameId}
             playerId={playerId}
             n={discardAmount}
-            onClose={() => setShowDiscard(false)}
+            onClose={() => setShowDiscard(false)} // <-- CAMBIO: prop onClose
           />
-        )}
-      </div>
-
-      {/* Recuadro de sets jugados */}
-      <div
-        className="mesa-cards"
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "flex-start",
-          alignContent: "flex-start",
-          gap: "8px",
-          width: "260px",
-          minHeight: "180px",
-          background: "rgba(0,0,0,0.1)",
-          borderRadius: "12px",
-          padding: "8px",
-          cursor: "pointer",
-          gridColumn: "span 2", // ocupa dos columnas para quedar debajo
-        }}
-        title="Ver sets jugados"
-        onClick={() => onOpenSets && onOpenSets()}
-      >
-        {normalizedMesaSets.length > 0 ? (
-          normalizedMesaSets.map((set, i) => (
-            <div
-              key={`set-${i}-${set.playerId}`}
-              style={{
-                background: "rgba(255,255,255,0.1)",
-                borderRadius: "8px",
-                padding: "6px",
-                marginBottom: "8px",
-              }}
-            >
-              <div style={{ fontWeight: "bold", marginBottom: "4px" }}>
-                {set.playerName || `Jugador ${set.playerId}`}
-              </div>
-              <div style={{ display: "flex", gap: "4px", flexWrap: "wrap" }}>
-                {set.cards.map((c) => (
-                  <Card
-                    key={c.id}
-                    label={c.label}
-                    w={70}
-                    h={100}
-                  />
-                ))}
-              </div>
-            </div>
-          ))
-        ) : (
-          <div style={{ opacity: 0.5, fontStyle: "italic" }}>
-            No hay sets jugados
-          </div>
         )}
       </div>
     </div>
@@ -212,14 +142,13 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
     return () => {
       active = false;
     };
-  }, [gameId]);
+  }, [gameId, playerId, n]); // <-- CAMBIO: Dependencias correctas
 
   return (
     <div
       style={{
+        cursor: "pointer",
         position: "fixed",
-        top: 0,
-        left: 0,
         width: "400px",
         height: "300px",
         background: "rgba(0,0,0,0.4)",
@@ -228,6 +157,10 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
         alignItems: "center",
         justifyContent: "center",
         borderRadius: 16,
+      }}
+      // Cierra el modal si se hace clic en el fondo (opcional pero útil)
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
@@ -238,7 +171,9 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
           padding: 24,
           minWidth: 320,
           maxWidth: 400,
+          cursor: "default", // Evita que el clic en el modal lo cierre
         }}
+        onClick={(e) => e.stopPropagation()} // Evita que el clic se propague al fondo
       >
         <div
           style={{

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+// Estado para forzar actualización de la pila de descarte
+// (debe ir dentro del hook, no aquí)
 import { handService, cardService, gameService } from "../services/apiService.js";
 import API_CONFIG from "../config/api.js";
 
@@ -7,6 +9,8 @@ const POLL_MS = 2500;
 const AUTO_FILL_ON_ENTER = true;
 
 export function useMesaGame({ gameId, playerId }) {
+  // Estado para forzar actualización de la pila de descarte
+  const [discardVersion, setDiscardVersion] = useState(0);
   // --- Estado principal ---
   const [myHand, setMyHand] = useState([]);
   const [selected, setSelected] = useState([]);
@@ -14,6 +18,12 @@ export function useMesaGame({ gameId, playerId }) {
   const [finished, setFinished] = useState(false);
   const [winner, setWinner] = useState(null);
   const [mySecrets, setMySecrets] = useState([]);
+  
+  // Estados para rastrear al asesino y cómplice
+  const [murdererInfo, setMurdererInfo] = useState(null); // { playerId, playerName }
+  const [accompliceInfo, setAccompliceInfo] = useState(null); // { playerId, playerName }
+  const [myRole, setMyRole] = useState(null); // "murderer", "accomplice", o null
+  const [allPlayersSecrets, setAllPlayersSecrets] = useState({}); // { playerId: { secrets: [], revealedIndexes: [] } }
 
   const [currentPlayerId, setCurrentPlayerId] = useState(null);
   const [currentPlayerName, setCurrentPlayerName] = useState("");
@@ -37,6 +47,16 @@ export function useMesaGame({ gameId, playerId }) {
 
   const draftPollingBusyRef = useRef(false);
 
+  const [selectedOpponentId, setSelectedOpponentId] = useState(null);
+  const [opponents, setOpponents] = useState([]);
+
+  //Estado para Jugar Evento
+  const [eventToPlay, setEventToPlay] = useState(null);
+
+  // Estados para "Cards off the table"
+  const [showCardsOffTheTableModal, setShowCardsOffTheTableModal] = useState(false);
+  const [pendingCardsOffTheTableCard, setPendingCardsOffTheTableCard] = useState(null);
+
   const toggleDraftSelect = useCallback((key) => {
     // normalize to numeric index when possible
     try {
@@ -53,10 +73,25 @@ export function useMesaGame({ gameId, playerId }) {
     });
   }, []);
 
+  const toggleSelected = useCallback((cardId) => {
+    setSelected((prev) => {
+      if (prev.includes(cardId)) {
+        return prev.filter((id) => id !== cardId);
+      }
+      return [...prev, cardId];
+    });
+  }, []);
+
   const isMyTurn =
     currentPlayerId != null &&
     playerId != null &&
     String(currentPlayerId) === String(playerId);
+
+  const selectedCard = (Array.isArray(selected) && selected.length === 1)
+    ? myHand.find(c => c.id === selected[0])
+    : null;
+
+
 
   // --- Utilidades HTTP ---
   async function api(path, { method = "GET", body, playerId } = {}) {
@@ -102,8 +137,93 @@ export function useMesaGame({ gameId, playerId }) {
       const data = await api(url, { method: "GET", playerId });
       const arr = Array.isArray(data?.secrets) ? data.secrets : Array.isArray(data) ? data : [];
       setMySecrets(arr);
+      
+      // Identificar el rol del jugador actual
+      const hasMurderer = arr.some(s => s === "You're the Murderer!!");
+      const hasAccomplice = arr.some(s => s === "You're the Accomplice!" || s === "You're the Accomplice!!");
+      
+      if (hasMurderer) {
+        setMyRole("murderer");
+      } else if (hasAccomplice) {
+        setMyRole("accomplice");
+      } else {
+        setMyRole(null);
+      }
     } catch {
       setMySecrets(["S1", "S2", "S3"]); // fallback visual
+    }
+  }, [gameId, playerId]);
+
+  // Función para cargar los secretos de todos los jugadores
+  // Acepta una lista de jugadores como parámetro
+  const loadingSecretsRef = useRef(false);
+  const loadedSecretsRef = useRef(false);
+
+  const loadAllPlayersSecrets = useCallback(async (players, force = false) => {
+    if (!gameId || !players || !Array.isArray(players) || players.length === 0) return;
+    
+    // Evitar cargas duplicadas (a menos que sea forzado)
+    if (!force && (loadingSecretsRef.current || loadedSecretsRef.current)) {
+      console.log("⏭️ Saltando carga de secretos (ya cargado o en proceso)");
+      return;
+    }
+
+    if (force) {
+      console.log("🔄 Forzando recarga de secretos...");
+      loadedSecretsRef.current = false;
+    }
+    
+    loadingSecretsRef.current = true;
+    console.log("🔄 Cargando secretos de", players.length, "jugadores...");
+    
+    try {
+      // Usar el endpoint /players que devuelve información completa incluyendo estado de revelación
+      const url = `/player/game/${encodeURIComponent(gameId)}/players`;
+      const playersData = await api(url, { playerId });
+      
+      console.log("📊 Datos crudos del endpoint /players:", playersData);
+      
+      const secretsMap = {};
+      
+      // Procesar los datos de cada jugador
+      for (const playerData of playersData) {
+        const playerIdKey = playerData.id;
+        
+        console.log(`🔍 Procesando jugador ${playerIdKey} (${playerData.name}):`, playerData.secrets);
+        
+        // Extraer secretos y índices revelados
+        const secrets = (playerData.secrets || []).map(s => s.type || s.value || s);
+        const revealedIndexes = (playerData.secrets || [])
+          .map((s, idx) => {
+            const isRevealed = s.revealed || s.is_revealed;
+            console.log(`  Secreto[${idx}]: ${s.type || s.value || s}, revealed=${isRevealed}`);
+            return isRevealed ? idx : -1;
+          })
+          .filter(idx => idx !== -1);
+        
+        secretsMap[playerIdKey] = {
+          secrets,
+          revealedIndexes
+        };
+        
+        console.log(`✅ Jugador ${playerIdKey}: ${revealedIndexes.length} secretos revelados en índices:`, revealedIndexes);
+        
+        // Identificar al asesino y al cómplice
+        if (secrets.includes("You're the Murderer!!")) {
+          setMurdererInfo({ playerId: playerIdKey, playerName: playerData.name });
+        }
+        if (secrets.includes("You're the Accomplice!") || secrets.includes("You're the Accomplice!!")) {
+          setAccompliceInfo({ playerId: playerIdKey, playerName: playerData.name });
+        }
+      }
+      
+      setAllPlayersSecrets(secretsMap);
+      loadedSecretsRef.current = true;
+      console.log("✅ Secretos cargados correctamente con índices revelados:", secretsMap);
+    } catch (error) {
+      console.error("Error cargando secretos de todos los jugadores:", error);
+    } finally {
+      loadingSecretsRef.current = false;
     }
   }, [gameId, playerId]);
 
@@ -163,8 +283,27 @@ export function useMesaGame({ gameId, playerId }) {
       const info = await api(`/game/${encodeURIComponent(gameId)}/turns`, { playerId });
       setCurrentPlayerId(info.current_player_id);
       setCurrentPlayerName(info.current_player_name);
-    } catch {
-      /* noop */
+
+      // Obtener la información completa de los jugadores desde /player/game/${gameId}/players
+      console.log("🔍 Cargando jugadores desde /player/game/${gameId}/players...");
+      const playersData = await api(`/player/game/${encodeURIComponent(gameId)}/players`, { playerId });
+      console.log("✅ Jugadores cargados:", playersData);
+      console.log("🆔 Mi playerId:", playerId, "tipo:", typeof playerId);
+      
+      if (playersData && Array.isArray(playersData)) {
+        console.log("📋 Todos los jugadores:");
+        playersData.forEach(p => {
+          console.log(`  - ID: ${p.id} (tipo: ${typeof p.id}), Nombre: ${p.name}, ¿Es mi ID?: ${String(p.id) === String(playerId)}`);
+        });
+        
+        const otherPlayers = playersData.filter(
+          (p) => String(p.id) !== String(playerId)
+        );
+        console.log("👥 Opponents filtrados:", otherPlayers);
+        setOpponents(otherPlayers);
+      }
+    } catch (err) {
+      console.error("❌ Error en refreshTurnInfo:", err);
     }
   }, [gameId, playerId]);
 
@@ -178,7 +317,7 @@ export function useMesaGame({ gameId, playerId }) {
     }
   }, [gameId, playerId, setDeckRemainingLS]);
 
-  const loadCards = useCallback(async () => {
+  const loadCards = useCallback(async (clearSelection = false) => {
     if (!gameId) return 0;
     setLoading(true);
     setError("");
@@ -186,7 +325,10 @@ export function useMesaGame({ gameId, playerId }) {
       const data = await handService.get(Number(playerId), String(gameId));
       const normalized = normalizeCards(data?.cards).slice(0, HAND_TARGET);
       setMyHand(normalized);
-      setSelected([]);
+      // Solo limpiar selección si se solicita explícitamente
+      if (clearSelection) {
+        setSelected([]);
+      }
       return normalized.length;
     } catch (e) {
       setError(e?.message || String(e));
@@ -401,7 +543,7 @@ export function useMesaGame({ gameId, playerId }) {
     try {
       await ensureGameStarted();
       await handService.discard({ gameId, playerId, card_ids: ids });
-      await loadCards();
+      await loadCards(true); // Limpiar selección después de descartar
       await refreshDecksCount();
       await refreshTurnInfo();
     } catch (e) {
@@ -425,7 +567,7 @@ export function useMesaGame({ gameId, playerId }) {
       });
 
       console.log("✅ Set jugado correctamente:", response);
-      await loadCards();
+      await loadCards(true); // Limpiar selección después de jugar set
       await refreshTurnInfo();
       await refreshDecksCount();
 
@@ -519,8 +661,11 @@ function showCardPickerModal(hand = []) {
       modal.appendChild(title);
       modal.appendChild(empty);
     } else {
+      modal.appendChild(title);
+
       onlyServerCards.forEach((c, i) => {
         const btn = document.createElement("button");
+        
         btn.type = "button";
         btn.style.cssText = `
           display:flex; align-items:center; justify-content:center;
@@ -528,17 +673,18 @@ function showCardPickerModal(hand = []) {
           border: 1px solid #6b1111; background:#3b0e0e; color:#fff;
           font-weight:600; transition: transform .07s ease;
         `;
+        
         btn.onmouseover = () => (btn.style.transform = "scale(1.02)");
         btn.onmouseout  = () => (btn.style.transform = "scale(1.00)");
         btn.onclick = () => {
           document.body.removeChild(overlay);
           resolve(String(c.serverId)); // devolvemos el serverId
         };
+        
         btn.textContent = String(c.t ?? c.label ?? c.serverId ?? `Carta ${i+1}`);
         grid.appendChild(btn);
       });
 
-      modal.appendChild(title);
       modal.appendChild(grid);
     }
 
@@ -699,7 +845,7 @@ function showCardPickerModal(hand = []) {
   // ===============================
   // ➕ Agregar carta a set
   // ===============================
-  async function onAddCardSet({ setId }) {
+  async function onAddCardSet({ setId, effect_target_player_id, effect_secret_index }) {
   try {
     if (!setId) throw new Error("No se pudo identificar el set destino.");
 
@@ -717,13 +863,21 @@ function showCardPickerModal(hand = []) {
       targetIndex = idx;
     }
 
-    // 3) Llamar backend (asegurando strings)
-    const res = await gameService.AddCartToSet({
+    // 3) Llamar backend (asegurando strings y parámetros de efecto)
+    const requestBody = {
       game_id: gameId,
       player_id: playerId,
       card_ids: [String(chosenCardId)],
       target_set_index: targetIndex,
-    });
+    };
+    
+    // Agregar parámetros de efecto si están presentes
+    if (effect_target_player_id !== undefined && effect_secret_index !== undefined) {
+      requestBody.effect_target_player_id = Number(effect_target_player_id);
+      requestBody.effect_secret_index = Number(effect_secret_index);
+    }
+    
+    const res = await gameService.AddCartToSet(requestBody);
 
     // 4) Refrescar mano y estados (igual que antes)
     await loadCards();
@@ -763,6 +917,616 @@ function showCardPickerModal(hand = []) {
   }
 }
 
+  // ➕ Agregar carta específica a set (sin modal)
+  // ===============================
+  async function addSpecificCardToSet({ setId, cardServerId, effect_target_player_id, effect_secret_index }) {
+    try {
+      console.log("🔧 addSpecificCardToSet called with:", { setId, cardServerId, effect_target_player_id, effect_secret_index });
+      
+      if (!setId) throw new Error("No se pudo identificar el set destino.");
+      if (!cardServerId) throw new Error("No se especificó la carta a agregar.");
+
+      // 1) Calcular índice de set (global)
+      let targetIndex = Number(String(setId).split("_")[1]);
+      if (!Number.isFinite(targetIndex)) {
+        const idx = (playedSets ?? []).findIndex(
+          (s, i) => String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+        );
+        if (idx < 0) throw new Error("No se encontró el índice del set destino.");
+        targetIndex = idx;
+      }
+
+      console.log("📊 Target set index:", targetIndex);
+
+      // 2) Preparar request body
+      
+      const requestBody = {
+        game_id: gameId,
+        player_id: Number(playerId), // Forzar a número
+        card_ids: [String(cardServerId)],
+        target_set_index: targetIndex,
+      };
+      
+      // Agregar parámetros de efecto si están presentes
+      if (effect_target_player_id !== undefined && effect_secret_index !== undefined) {
+        requestBody.effect_target_player_id = effect_target_player_id;
+        requestBody.effect_secret_index = effect_secret_index;
+      }
+      
+      console.log("📤 Request body:", requestBody);
+      
+      // 3) Llamar backend
+      const res = await gameService.AddCartToSet(requestBody);
+      
+      console.log("✅ Backend response:", res);
+
+
+      // 4) Refrescar estados
+      await loadCards(true); // Limpiar selección después de agregar carta al set
+
+      setMesaSets((prev) =>
+        prev.map((s, i) =>
+          String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+            ? { ...s, cards: [...(s.cards || []), { t: cardServerId }] }
+            : s
+        )
+      );
+
+      setPlayedSets((prev) =>
+        prev.map((s, i) =>
+          String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+            ? { ...s, cards: [...(s.cards || []), { t: cardServerId }] }
+            : s
+        )
+      );
+
+      setPlayedSetsGrouped((prev) =>
+        groupByPlayer(
+          prev.flatMap(([, sets]) =>
+            sets.map((s, i) =>
+              String(s.id ?? s.set_id ?? `set_${i}`) === String(setId)
+                ? { ...s, cards: [...(s.cards || []), { t: cardServerId }] }
+                : s
+            )
+          )
+        )
+      );
+
+      return res;
+    } catch (err) {
+      console.error("Error al agregar carta específica al set:", err);
+      throw err; // Re-throw para que Mesa.jsx pueda manejarlo
+    }
+  }
+
+  const selectedEventCard = useMemo(() => {
+    console.log("--- 🔍 Recalculando selectedEventCard ---");
+    console.log("Estado eventToPlay:", eventToPlay);
+    console.log("IDs seleccionados:", selected);
+
+    if (eventToPlay) {
+      console.log("-> Devuelve 'eventToPlay'");
+      return eventToPlay;
+    }
+
+    if (selected.length !== 1) {
+      console.log("-> Devuelve null (selected.length no es 1)");
+      return null;
+    }
+
+    const card = myHand.find((c) => c.id === selected[0]);
+    console.log("Carta encontrada en mano:", card);
+
+    if (!card) {
+      console.log("-> Devuelve null (carta no encontrada en mano)");
+      return null;
+    }
+
+    // IMPORTANTE: Revisa que los nombres aquí sean EXACTOS
+    const eventNames = [
+      "Card Trade",
+      "Card trade", // Variante con minúscula para compatibilidad
+      "Another victim",
+      "Look into the ashes",
+      "Dead card folly",
+      "Dead Card Folly", // Variante con mayúsculas
+      "Early train to Paddington",
+      "Delay the murderer's escape!",
+      "Cards off the table",
+      "And then there was one more...",
+      "Point your Suspicions",
+      // ... (añade CUALQUIER otra carta de evento)
+    ];
+
+    if (eventNames.includes(card.t)) {
+      console.log(`-> DEVUELVE CARTA DE EVENTO: '${card.t}'`);
+      return card;
+    }
+
+    console.log(`-> Devuelve null (Carta '${card.t}' NO es un evento conocido)`);
+    return null;
+  }, [selected, myHand, eventToPlay]);
+
+  const computedDisableJugarEvent = useMemo(() => {
+    console.log("--- 🚫 Recalculando botón Jugar Evento ---");
+    
+    if (loading) {
+      console.log("-> Deshabilitado por: loading=true");
+      return true;
+    }
+
+    console.log("Valor de selectedEventCard:", selectedEventCard);
+    if (!selectedEventCard) {
+      console.log("-> Deshabilitado por: !selectedEventCard");
+      return true;
+    }
+    
+    const cardName = selectedEventCard.t;
+    console.log("Nombre de la carta:", cardName);
+
+    // Lógica para cartas que necesitan un oponente
+    if (cardName === "Card Trade" || cardName === "Card trade" || cardName === "Another Victim") {
+      console.log(`Es '${cardName}', necesita oponente.`);
+      console.log("Valor de selectedOpponentId:", selectedOpponentId);
+      
+      if (!selectedOpponentId) {
+        console.log("-> Deshabilitado por: !selectedOpponentId");
+        return true;
+      }
+    }
+    
+    // ... (aquí puedes añadir más 'else if' para otras cartas)
+
+    console.log("✅ -> HABILITADO");
+    return false; // Si pasó todo, se habilita
+
+  }, [selectedEventCard, selectedOpponentId, loading, eventToPlay]);
+
+
+
+
+  // JUGAR CARTA DE EVENTO
+  // Estado para controlar el modal de descarte en modo pick
+  const [showDiscardModal, setShowDiscardModal] = useState(false);
+  const [pendingDiscardCard, setPendingDiscardCard] = useState(false);
+
+  // Estado para controlar "And then there was one more..."
+  const [pendingOneMoreSecretCard, setPendingOneMoreSecretCard] = useState(null);
+
+  async function onJugarEvent(extraDataParam = null) {
+
+    const card = extraDataParam
+      ? eventToPlay
+      : myHand.find(c => c.id === selected[0]);
+
+    if (!card) {
+      if (!extraDataParam) setError("Debes seleccionar una carta.");
+      else setError("Error de evento: no se encontró la carta guardada.");
+      return;
+    }
+
+    if (extraDataParam === null && selected.length !== 1) {
+      setError("Debes seleccionar exactamente UNA carta.");
+      return;
+    }
+    let cardName = card.t;
+
+    // Si es la carta especial "Look into the ashes", mostrar el modal de descarte en modo pick
+    if (cardName === "Look into the ashes") {
+      setPendingDiscardCard({ card });
+      setShowDiscardModal(true);
+      return;
+    }
+
+    // Si es "And then there was one more...", necesita selección de secreto + jugador
+    if (card.t === "And then there was one more...") {
+      console.log("🎴 Detectada carta 'And then there was one more...', estableciendo pendingOneMoreSecretCard", card);
+      setPendingOneMoreSecretCard(card);
+      return;
+    }
+
+    // Si es "Cards off the table", mostrar modal para seleccionar jugador objetivo
+    if (card.t === "Cards off the table") {
+      console.log("🎴 Detectada carta 'Cards off the table', estableciendo pendingCardsOffTheTableCard", card);
+      setPendingCardsOffTheTableCard(card);
+      setShowCardsOffTheTableModal(true);
+      return;
+    }
+
+    // Si es "Dead Card Folly", guardar para pedir dirección después
+    if (extraDataParam === null && (card.t === "Dead Card Folly" || card.t === "Dead card folly")) {
+      setEventToPlay(card);
+      return;
+    }
+
+    // Esto es "Card trade"
+    if (cardName === "Card trade") {
+      cardName = "Card Trade";
+    }
+
+    if (cardName === "Card Trade" && extraDataParam === null) {
+      if (!selectedOpponentId) {
+        setError("Selecciona un oponente para 'Card Trade'.");
+        return;
+      }
+
+      // 1. Pedir la CARTA PROPIA que se quiere dar
+      const ownCardIndexInput = prompt(
+        `Escribe el índice de la carta de TU mano que quieres intercambiar (0 a ${
+          myHand.length - 1
+        }):`
+      );
+      const ownCardIndex = parseInt(ownCardIndexInput, 10);
+
+      if (isNaN(ownCardIndex) || ownCardIndex < 0 || ownCardIndex >= myHand.length) {
+        alert("Índice de carta propia inválido.");
+        return;
+      }
+
+      // 2. Pedir el ÍNDICE DEL OPONENTE (a ciegas)
+      const targetCardIndexInput = prompt(
+        `Escribe el índice de la carta del OPONENTE que quieres tomar (0, 1, 2...):`
+      );
+      const targetCardIndex = parseInt(targetCardIndexInput, 10);
+
+      if (isNaN(targetCardIndex) || targetCardIndex < 0) {
+        alert("Índice de carta objetivo inválido.");
+        return;
+      }
+
+      extraDataParam = {
+        target_player_id: selectedOpponentId,
+        player_card_index: ownCardIndex,
+        target_player_card_index: targetCardIndex, 
+      };
+    }
+
+    // Early train to paddington y Delay the murderer's escape: refrescar todo el estado
+    console.log("🚂 Verificando Early train:", cardName, "===", "Early train to Paddington", "?", cardName === "Early train to Paddington");
+    if (cardName === "Early train to Paddington" || cardName === "Delay the murderer's escape!") {
+      console.log("✅ Entrando en bloque de Early train to Paddington");
+      setLoading(true);
+      setError("");
+      setEventToPlay(null);
+      try {
+
+        await gameService.playEventCard({
+          gameId: gameId,
+          playerId: playerId,
+          cardName: cardName,
+          extraData: {}
+        });
+
+        await loadCards(true); // Limpiar selección después de jugar evento
+        await refreshDecksCount();
+        await refreshPlayedSets();
+        await refreshTurnInfo(); // Actualizar info del turno
+        setSelected([]);
+        setDiscardVersion(v => v + 1); // Forzar actualización de la pila de descarte
+        loadCards(true); // Limpiar selección después de jugar evento
+      } catch (error) {
+
+        setError(error.message || "Error al jugar la carta.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    //setEventToPlay(null);
+
+    try {
+      const data = extraDataParam || {};
+      const response = await gameService.playEventCard({
+        playerId: playerId,
+        gameId: gameId,
+        cardName: cardName,
+        extraData: data
+      });
+      const effect = response?.effect_applied;
+      const phase = effect?.phase;
+
+      // Si el evento devuelve una "fase", significa que es un evento
+      // de varios pasos y DEBE permanecer activo.
+      if (
+        phase === "voting" ||
+        phase === "conclusion" ||
+        phase === "selection" ||
+        phase === "selecting_cards"
+      ) {
+        console.log(`Evento ${cardName} en fase: ${phase}. Manteniendo activo.`);
+        // Aseguramos que la carta siga en el estado 'eventToPlay'
+        // para las siguientes llamadas (handleEventVoting, etc.)
+        setEventToPlay(card);
+      } else {
+        // Es un evento de un solo paso o ha terminado. Limpiamos.
+        console.log(`Evento ${cardName} completado o de un solo paso.`);
+        setEventToPlay(null);
+        setSelected([]);
+        setSelectedOpponentId(null);
+        await loadCards(true); // Limpiar selección
+      }
+
+      // Recargar estado después de jugar el evento
+      await loadCards();
+      await refreshPlayedSets();
+      await refreshTurnInfo(); // Actualizar info del turno (cartas_por_levantar, fase, etc.)
+      setDiscardVersion(v => v + 1); // Forzar actualización de la pila de descarte
+      console.log("✅ Carta de evento jugada correctamente:", response);
+    } catch (error) {
+      setError(error.message || "Error al jugar la carta.");
+      throw error; // Re-lanzar el error para que el llamador pueda manejarlo
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para cuando el usuario elige una carta del descarte en el modal
+  async function handlePickDiscardCard(cardServerId) {
+    if (!pendingDiscardCard || !cardServerId) return;
+    setLoading(true);
+    setError("");
+    try {
+      // Usar solo playEventCard con extra_data.card_selection
+      await gameService.playEventCard({
+        gameId,
+        playerId,
+        cardName: pendingDiscardCard.card.t,
+        extraData: { card_selection: cardServerId },
+      });
+      await loadCards(true); // Limpiar selección después de tomar del descarte
+      await refreshPlayedSets();
+      await refreshTurnInfo(); // Actualizar info del turno
+      setSelected([]);
+      setShowDiscardModal(false);
+    } catch (err) {
+      setError(err?.message || "Error al tomar carta del descarte");
+    } finally {
+      setLoading(false);
+      setPendingDiscardCard(false);
+    }
+  }
+
+  // Handler para "Point your Suspicions" - Fase 2: Enviar MI VOTO
+  async function submitEventVote(votedPlayerId) {
+    const cardName = eventToPlay?.t || "Point your Suspicions";
+
+    if (votedPlayerId === undefined) {
+      setError("Se requiere un ID de jugador para votar.");
+      return;
+    }
+
+    console.log(`🗳️ Enviando MI voto por ${votedPlayerId} a la API...`);
+    setLoading(true);
+    setError("");
+
+    try {
+      // CADA jugador llama a playEventCard para enviar su voto
+      // Ahora usamos "voted_player_id" en lugar de "votes" (estilo Dead Card Folly)
+      const payload = {
+        playerId: playerId,
+        gameId: gameId,
+        cardName: cardName,
+        extraData: { voted_player_id: parseInt(votedPlayerId) },
+      };
+      console.log("🗳️ Enviando payload de voto:", payload);
+      const response = await gameService.playEventCard(payload);
+
+      console.log("Respuesta de mi voto:", response);
+      return response;
+    } catch (error) {
+      setError(error.message || "Error al enviar el voto.");
+      throw error;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para "Point your Suspicions" - Fase 3: Revelar Secreto
+  async function handleEventReveal(suspectId, secretIndex) {
+    if (!eventToPlay || eventToPlay.t !== "Point your Suspicions") {
+      setError("No hay un evento de 'Point your Suspicions' activo.");
+      return;
+    }
+    if (suspectId === undefined || secretIndex === undefined) {
+       setError("Se requiere un sospechoso y un índice de secreto.");
+       return;
+    }
+    
+    console.log(`🤫 Enviando revelación (Fase 3). Sospechoso: ${suspectId}, Secreto: ${secretIndex}`);
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await gameService.playEventCard({
+        playerId: playerId,
+        gameId: gameId,
+        cardName: eventToPlay.t, // Usamos la carta guardada en el estado
+        extraData: {
+          phase: "reveal_secret",
+          suspect_id: Number(suspectId),
+          secret_index: Number(secretIndex)
+        }
+      });
+      
+      console.log("Respuesta de Fase 3 (revelado):", response);
+
+      // ¡AHORA SÍ! El evento ha terminado.
+      // El backend habrá descartado la carta y avanzado la fase del turno.
+      
+      // Limpiamos todo
+      setEventToPlay(null);
+      setSelected([]);
+      setSelectedOpponentId(null);
+
+      // Recargamos todo el estado
+      await loadCards(true); // Limpiar selección
+      await refreshPlayedSets();
+      await loadSecrets(); // Actualizar secretos (el del sospechoso)
+      await refreshTurnInfo(); // IMPORTANTE: coger la nueva fase de turno
+      
+      // Forzar recarga de todos los secretos con índices revelados
+      loadedSecretsRef.current = false; 
+
+    } catch (error) {
+      setError(error.message || "Error al revelar el secreto.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para "And then there was one more..."
+  async function handleOneMoreSecret(secretCard, targetPlayerId, originPlayerId, secretIndex) {
+    if (!pendingOneMoreSecretCard || !secretCard || !targetPlayerId || !originPlayerId) {
+      console.warn("⚠️ Faltan parámetros para 'And then there was one more':", {
+        hasPendingCard: !!pendingOneMoreSecretCard,
+        hasSecretCard: !!secretCard,
+        hasTargetPlayerId: !!targetPlayerId,
+        hasOriginPlayerId: !!originPlayerId,
+      });
+      return;
+    }
+    
+    setLoading(true);
+    setError("");
+    try {
+      console.log("🎴 Jugando 'And then there was one more...' con:", {
+        cardName: pendingOneMoreSecretCard.t,
+        secretCard,
+        originPlayerId,
+        targetPlayerId,
+        secretIndex
+      });
+
+      const response = await gameService.playEventCard({
+        gameId,
+        playerId,
+        cardName: pendingOneMoreSecretCard.t,
+        extraData: { 
+          secret_card: secretCard, 
+          source_player_id: Number(originPlayerId),  // ← CORREGIDO: backend espera source_player_id
+          target_player_id: Number(targetPlayerId),
+          secret_index: Number(secretIndex)
+        },
+      });
+
+      console.log("✅ Respuesta del backend:", response);
+
+      await loadCards(true); // Limpiar selección
+      await refreshPlayedSets();
+      await loadSecrets(); // Actualizar secretos
+      await refreshTurnInfo(); // Actualizar info del turno (incluyendo cartas_por_levantar)
+
+      // Forzar recarga de todos los secretos con índices revelados
+      loadedSecretsRef.current = false;
+
+      setSelected([]);
+      setPendingOneMoreSecretCard(null);
+
+      console.log("🔄 Secretos actualizados después de jugar carta");
+    } catch (err) {
+      console.error("❌ Error al jugar 'And then there was one more...':", err);
+      setError(err?.message || "Error al ocultar el secreto");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para robar secreto revelado (reutiliza lógica de "And then there was one more...")
+  async function handleStealRevealedSecret(secretCard, secretIndex, victimPlayerId) {
+    if (!secretCard || secretIndex === undefined || !victimPlayerId) {
+      console.warn("⚠️ Faltan parámetros para robar secreto:", {
+        hasSecretCard: !!secretCard,
+        hasSecretIndex: secretIndex !== undefined,
+        hasVictimPlayerId: !!victimPlayerId,
+      });
+      return;
+    }
+    
+    setLoading(true);
+    setError("");
+    
+    try {
+      console.log("🔍 Robando secreto revelado:", {
+        secretCard,
+        victimPlayerId,
+        thiefPlayerId: playerId,
+        secretIndex
+      });
+
+      // Enviar flag especial _is_steal_revealed para que el backend no valide carta en mano
+      const response = await gameService.playEventCard({
+        gameId,
+        playerId,
+        cardName: "And then there was one more...",
+        extraData: { 
+          secret_card: secretCard,
+          source_player_id: Number(victimPlayerId),  // Quien TIENE el secreto
+          target_player_id: Number(playerId),        // Quien lo RECIBE (tú)
+          secret_index: Number(secretIndex),
+          _is_steal_revealed: true  // Flag para backend: no validar carta en mano
+        },
+      });
+
+      console.log("✅ Secreto robado exitosamente:", response);
+
+      // Actualizar todos los estados
+      await loadCards(true);
+      await refreshPlayedSets();
+      await loadSecrets();
+      await refreshTurnInfo();
+
+      // Forzar recarga de secretos
+      loadedSecretsRef.current = false;
+
+      setSelected([]);
+
+      console.log("🔄 Secretos actualizados después de robar");
+    } catch (err) {
+      console.error("❌ Error al robar secreto revelado:", err);
+      setError(err?.message || "Error al robar el secreto");
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // Handler para confirmar el oponente de "Cards off the table"
+  const handleCardsOffTheTableConfirm = async (targetPlayerId) => {
+    if (!pendingCardsOffTheTableCard || !targetPlayerId) {
+      console.warn("⚠️ Faltan parámetros para 'Cards off the table'");
+      return;
+    }
+    
+    setLoading(true);
+    setError("");
+    try {
+      console.log("🃏 Jugando 'Cards off the table' contra jugador:", targetPlayerId);
+      
+      await gameService.playEventCard({
+        gameId,
+        playerId,
+        cardName: pendingCardsOffTheTableCard.t,
+        extraData: { target_player_id: Number(targetPlayerId) },
+      });
+
+      await loadCards(true);
+      await refreshPlayedSets();
+      await refreshTurnInfo();
+      setSelected([]);
+      setShowCardsOffTheTableModal(false);
+      setPendingCardsOffTheTableCard(null);
+
+      console.log("✅ 'Cards off the table' jugada exitosamente");
+    } catch (err) {
+      console.error("❌ Error al jugar 'Cards off the table':", err);
+      setError(err?.message || "Error al jugar la carta");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // ===============================
   // 🔁 Inicialización
@@ -774,14 +1538,21 @@ function showCardPickerModal(hand = []) {
     didInitRef.current = true;
 
     (async () => {
+      console.log("🚀 Iniciando carga de useMesaGame, gameId:", gameId, "playerId:", playerId);
       if (!gameId) {
         setError("Falta gameId o playerId.");
         return;
       }
       await ensureGameStarted();
       const count = await loadCards();
-      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET) await autoReponer(count);
+      // No auto-reponer si la última carta jugada fue 'Early train to Paddington'
+      const lastEvent = eventToPlay?.t || selectedCard?.t;
+      if (AUTO_FILL_ON_ENTER && count < HAND_TARGET && lastEvent !== "Early train to Paddington") {
+        await autoReponer(count);
+      }
+      console.log("📞 Llamando a refreshTurnInfo...");
       await refreshTurnInfo();
+      console.log("✅ refreshTurnInfo completado");
       await refreshDecksCount();
       await loadDraftCards();
       await loadSecrets();
@@ -801,55 +1572,24 @@ function showCardPickerModal(hand = []) {
     loadSecrets,
     refreshPlayedSets,
   ]);
-
+  
+  // Carga inicial de sets y draft (solo una vez al inicio)
   useEffect(() => {
     if (!gameId) return;
-    const id = setInterval(() => {
-      refreshTurnInfo();
-      refreshDecksCount();
-    }, POLL_MS);
-    return () => clearInterval(id);
-  }, [gameId, playerId, refreshTurnInfo, refreshDecksCount]);
-
-  useEffect(() => {
-    if (!gameId) return;
-    const SETS_POLL_MS = 5000;
-    const id = setInterval(() => {
-      refreshPlayedSets();
-    }, SETS_POLL_MS);
     refreshPlayedSets();
-    return () => clearInterval(id);
-  }, [gameId, playerId, refreshPlayedSets]);
+    loadDraftCards();
+  }, [gameId, refreshPlayedSets, loadDraftCards]);
 
-  const DRAFT_POLL_MS = 5000; // 3s
-
-useEffect(() => {
-  if (!gameId || finished) return;
-
-  let cancelled = false;
-
-  const tick = async () => {
-    if (cancelled) return;
-    if (draftPollingBusyRef.current) return;      // evita superposición
-    draftPollingBusyRef.current = true;
-    try {
-      await loadDraftCards();                     // ya tenés esta función
-    } catch (e) {
-      // opcional: log
-    } finally {
-      draftPollingBusyRef.current = false;
+  // Cargar secretos de todos los jugadores si soy asesino o cómplice
+  // Solo se ejecuta cuando cambia myRole, no en cada render
+  useEffect(() => {
+    // Solo cargar una vez cuando se identifica el rol
+    if (myRole === "murderer" || myRole === "accomplice") {
+      console.log("🔍 Cargando secretos de todos los jugadores (rol detectado)");
     }
-  };
-
-  // primera carga inmediata + intervalo
-  tick();
-  const id = setInterval(tick, DRAFT_POLL_MS);
-
-  return () => {
-    cancelled = true;
-    clearInterval(id);
-  };
-}, [gameId, finished, loadDraftCards]);
+    // Intencionalmente sin dependencias adicionales para evitar re-cargas
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myRole]);
 
 
   // ===============================
@@ -877,6 +1617,7 @@ useEffect(() => {
   // ===============================
   return {
     state: {
+      discardVersion,
       myHand,
       selected,
       setSelected,
@@ -898,6 +1639,21 @@ useEffect(() => {
       playedSetsGrouped,
       playedSetsLoading,
       playedSetsError,
+      disableJugarEvent: computedDisableJugarEvent,
+      selectedOpponentId,
+      opponents,
+      eventToPlay,
+      showDiscardModal,
+      pendingDiscardCard,
+      pendingOneMoreSecretCard,
+      // Estados para "Cards off the table"
+      showCardsOffTheTableModal,
+      pendingCardsOffTheTableCard,
+      // Información de asesino y cómplice
+      myRole,
+      murdererInfo,
+      accompliceInfo,
+      allPlayersSecrets,
     },
     actions: {
       onReponer,
@@ -907,9 +1663,37 @@ useEffect(() => {
       takeDraftCard,
       onEndTurn,
       toggleDraftSelect,
+      toggleSelected,
       refreshPlayedSets,
+      refreshTurnInfo,
       onAddCardSet,
+      addSpecificCardToSet, // Nueva función para agregar carta específica
+      setDraftCards,
+      loadDraftCards,
+      loadAllPlayersSecrets,
+      loadSecrets,
+      loadCards, // Exportar loadCards para recargar la mano manualmente
+      onJugarEvent,
+      cancelEvent: () => {
+        setEventToPlay(null);
+        setSelected([]);
+        setSelectedOpponentId(null);
+      },
+      setShowDiscardModal,
+      handlePickDiscardCard,
+      handleOneMoreSecret, // Nuevo
+      handleStealRevealedSecret, // Nuevo - Robar secreto revelado
+      setPendingOneMoreSecretCard, // Nuevo
+      setSelectedOpponentId,
+      submitEventVote,
+      handleEventReveal,
+      // Acciones para "Cards off the table"
+      setShowCardsOffTheTableModal,
+      setPendingCardsOffTheTableCard,
+      handleCardsOffTheTableConfirm,
+      // Acción para forzar la recarga del descarte desde componentes externos
+      incrementDiscardVersion: () => setDiscardVersion((v) => v + 1),
     },
-    helpers: { HAND_TARGET },
+    helpers: { HAND_TARGET, normalizeCards },
   };
 }

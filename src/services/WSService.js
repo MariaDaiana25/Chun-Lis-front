@@ -57,6 +57,7 @@ const createWSService = () => {
             console.log('📋 Datos parseados:', data);
             
             if (data.event) {
+              console.log(`🎯 Emitiendo evento: ${data.event}`);
               emit(data.event, data);
             } else {
               console.warn('Mensaje WebSocket sin campo event:', data);

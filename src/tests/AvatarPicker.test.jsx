@@ -10,11 +10,20 @@ import userEvent from "@testing-library/user-event";
 import AvatarPicker from "../components/AvatarPicker.jsx";
 import { useNavigate } from "react-router-dom";
 
-beforeEach(() => localStorage.clear());
+// --- CAMBIO (1): IMPORTAR LA IMAGEN ---
+// (Ajusta la ruta si es necesario. Si tu test está en src/tests
+// y la imagen en src/assets, esta ruta es correcta)
+import detective from "../assets/papelsangre.jpg";
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.clearAllMocks(); // Buena práctica
+});
 
 describe("AvatarPicker", () => {
   it("preselecciona desde localStorage si existe", () => {
-    localStorage.setItem("avatar_url", "papelsangre.jpg"); // coincide con detective
+    // --- CAMBIO (2): USA LA VARIABLE ---
+    localStorage.setItem("avatar_url", detective); 
     useNavigate.mockReturnValue(vi.fn());
 
     render(<AvatarPicker />);
@@ -34,7 +43,8 @@ describe("AvatarPicker", () => {
     await userEvent.click(imgDetective.closest("button"));
     await userEvent.click(screen.getByRole("button", { name: /usar avatar/i }));
 
-    expect(localStorage.getItem("avatar_url")).toBe("papelsangre.jpg");
+    // --- CAMBIO (3): USA LA VARIABLE ---
+    expect(localStorage.getItem("avatar_url")).toBe(detective);
     expect(navigateMock).toHaveBeenCalledWith("/");
   });
 });

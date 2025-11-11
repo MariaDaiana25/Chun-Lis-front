@@ -10,6 +10,12 @@ const ItemList = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [connectedGameId, setConnectedGameId] = useState(null);
+  
+  // Estados para el modal de contraseña
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [selectedGameId, setSelectedGameId] = useState(null);
+  const [passwordInput, setPasswordInput] = useState("");
+  const [passwordError, setPasswordError] = useState("");
 
   const httpService = createHttpService();
   const wsService = createWSService();
@@ -72,7 +78,7 @@ const ItemList = () => {
     }
   };
 
-  const handleJoinGame = async (gameId) => {
+  const handleJoinGame = async (gameId, password = null) => {
     try {
       // Verificar que el jugador esté registrado
       const playerId = localStorage.getItem("player_id");
@@ -82,7 +88,7 @@ const ItemList = () => {
       }
 
       // Intentar unirse a la partida
-      const response = await httpService.joinGame(gameId);
+      const response = await httpService.joinGame(gameId, password);
 
       if (response) {
         // AGREGADO: Marcar que NO es host (se unió a partida existente)
@@ -96,6 +102,11 @@ const ItemList = () => {
         // Recargar la lista para mostrar el cambio
         await loadGames();
 
+        // Cerrar modal si estaba abierto
+        setShowPasswordModal(false);
+        setPasswordInput("");
+        setPasswordError("");
+
         navigate(`/lobby/${gameId}`);
       }
     } catch (err) {
@@ -107,8 +118,59 @@ const ItemList = () => {
         errorMessage = err.message;
       }
 
-      alert(errorMessage);
+      // Si el error indica que requiere contraseña, abrir el modal
+      if (!showPasswordModal && (
+        err.message.includes("requiere contraseña") || 
+        err.message.includes("Esta partida requiere contraseña")
+      )) {
+        // Buscar el game para abrir el modal
+        const game = games.find(g => g.id === gameId);
+        if (game) {
+          setSelectedGameId(gameId);
+          setShowPasswordModal(true);
+          setPasswordError("");
+          return; // No mostrar alert
+        }
+      }
+
+      // Si es error de contraseña incorrecta y el modal está abierto, mostrar en el modal
+      if (showPasswordModal && (
+        err.message.includes("contraseña") || 
+        err.message.includes("Contraseña")
+      )) {
+        setPasswordError(errorMessage);
+      } else {
+        alert(errorMessage);
+      }
     }
+  };
+
+  const handleJoinClick = (game) => {
+    // Si la partida tiene contraseña, mostrar modal directamente
+    if (game.password) {
+      setSelectedGameId(game.id);
+      setShowPasswordModal(true);
+      setPasswordError("");
+    } else {
+      // Si no tiene contraseña, unirse directamente
+      handleJoinGame(game.id);
+    }
+  };
+
+  const handlePasswordSubmit = (e) => {
+    e.preventDefault();
+    if (!passwordInput.trim()) {
+      setPasswordError("Debes ingresar una contraseña");
+      return;
+    }
+    handleJoinGame(selectedGameId, passwordInput);
+  };
+
+  const handleCloseModal = () => {
+    setShowPasswordModal(false);
+    setSelectedGameId(null);
+    setPasswordInput("");
+    setPasswordError("");
   };
 
   if (loading) {
@@ -158,7 +220,7 @@ const ItemList = () => {
                   </div>
                   <div className="game-info">
                     <span className="item-text">
-                      Partida {game.id.slice(0, 8)}...
+                      Partida {game.id.slice(0, 8)}... {game.password && "🔒"}
                     </span>
                     <span className="game-details">
                       {game.players.length}/{game.max_players} jugadores -{" "}
@@ -177,7 +239,7 @@ const ItemList = () => {
                 {canJoin && (
                   <button
                     className="join-btn"
-                    onClick={() => handleJoinGame(game.id)}
+                    onClick={() => handleJoinClick(game)}
                     title="Unirse a esta partida"
                   >
                     Unirse
@@ -204,6 +266,105 @@ const ItemList = () => {
           </div>
         )}
       </div>
+
+      {/* Modal de contraseña */}
+      {showPasswordModal && (
+        <div 
+          className="password-modal-overlay"
+          onClick={handleCloseModal}
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.7)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 1000
+          }}
+        >
+          <div 
+            className="password-modal"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: '#2a1810',
+              border: '2px solid #8b0000',
+              borderRadius: '10px',
+              padding: '30px',
+              maxWidth: '400px',
+              width: '90%',
+              boxShadow: '0 4px 20px rgba(139, 0, 0, 0.5)'
+            }}
+          >
+            <h3 style={{ color: '#d4af37', marginBottom: '20px', textAlign: 'center' }}>
+              Partida Privada
+            </h3>
+            <form onSubmit={handlePasswordSubmit}>
+              <p style={{ color: '#e6d5c3', marginBottom: '15px' }}>
+                Esta partida requiere contraseña para unirse
+              </p>
+              <input
+                type="password"
+                value={passwordInput}
+                onChange={(e) => setPasswordInput(e.target.value)}
+                placeholder="Ingresa la contraseña"
+                autoFocus
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  marginBottom: '10px',
+                  border: '2px solid #8b0000',
+                  borderRadius: '5px',
+                  backgroundColor: '#1a0f0a',
+                  color: '#e6d5c3',
+                  fontSize: '16px'
+                }}
+              />
+              {passwordError && (
+                <p style={{ color: '#ff4444', marginBottom: '10px', fontSize: '14px' }}>
+                  {passwordError}
+                </p>
+              )}
+              <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  style={{
+                    flex: 1,
+                    padding: '10px',
+                    backgroundColor: '#4a2a1a',
+                    color: '#e6d5c3',
+                    border: '2px solid #8b0000',
+                    borderRadius: '5px',
+                    cursor: 'pointer',
+                    fontSize: '16px'
+                  }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  style={{
+                    flex: 1,
+                    padding: '10px',
+                    backgroundColor: '#8b0000',
+                    color: '#d4af37',
+                    border: '2px solid #d4af37',
+                    borderRadius: '5px',
+                    cursor: 'pointer',
+                    fontSize: '16px',
+                    fontWeight: 'bold'
+                  }}
+                >
+                  Unirse
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
