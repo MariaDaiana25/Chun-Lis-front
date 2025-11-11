@@ -66,6 +66,12 @@ describe("Mesa - botón 'Jugar Set'", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+
+    global.fetch = vi.fn(() =>
+      Promise.resolve({
+        json: () => Promise.resolve({ last_discarded_cards_id: ["mock-card"] }),
+      })
+    );
   });
 
   // ✅ Test 1: llamado correcto a onJugarSet
