@@ -4523,7 +4523,7 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
           {showPlayerSelectionModal && selectedSecretForOneMore && (
             <PlayerSelectionModal
               show={showPlayerSelectionModal}
-              title="Seleccioná un jugador para revelar su secreto"
+              title="Seleccioná un jugador para asignarle el secreto"
               message={
                 selectedSecretForOneMore
                   ? `Secreto seleccionado: ${
@@ -4531,15 +4531,11 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
                         (selectedSecretForOneMore.secretCard.type ||
                           selectedSecretForOneMore.secretCard.value)) ||
                       "secreto"
-                    }`
+                    } (se asignará dado vuelta)`
                   : undefined
               }
-              // Pasamos la lista con el jugador actual filtrado
-              players={
-                Array.isArray(playersList)
-                  ? playersList.filter((p) => String(p.id) !== String(playerId))
-                  : []
-              }
+              // Pasamos la lista COMPLETA de jugadores (sin filtrar)
+              players={Array.isArray(playersList) ? playersList : []}
               onSelectPlayer={handlePlayerSelected}
               onCancel={handleCancelOneMoreSecret}
             />

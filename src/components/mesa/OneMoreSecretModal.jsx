@@ -176,7 +176,7 @@ export default function OneMoreSecretModal({
             textAlign: "center",
           }}
         >
-          🎴 Elige un secreto revelado
+          🎴 And then there was one more...
         </h2>
         <p
           style={{
@@ -186,7 +186,7 @@ export default function OneMoreSecretModal({
             fontSize: "14px",
           }}
         >
-          Selecciona un secreto para ocultarlo de nuevo
+          Selecciona un secreto revelado para asignarlo (oculto) a otro jugador
         </p>
 
         <div
