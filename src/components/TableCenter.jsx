@@ -54,10 +54,22 @@ export default function TableCenter({
 
       {/* Carta de DESCARTE (clickeable, muestra última carta) */}
       <div>
-        <div style={{ cursor: "default" }}>
+        <div
+          style={{ cursor: "pointer" }} // <-- CAMBIO: cursor
+          onClick={() => setShowDiscard(true)} // <-- CAMBIO: onClick
+        >
           <Card label={lastDiscardedId || "DESCARTE"} w={DECK_W} h={DECK_H} />
         </div>
-        {/* Modal de descarte desactivado */}
+
+        {/* CAMBIO: Renderizado condicional del modal */}
+        {showDiscard && (
+          <DiscardModal
+            gameId={gameId}
+            playerId={playerId}
+            n={discardAmount}
+            onClose={() => setShowDiscard(false)} // <-- CAMBIO: prop onClose
+          />
+        )}
       </div>
     </div>
   );
@@ -130,14 +142,13 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
     return () => {
       active = false;
     };
-  }, [gameId]);
+  }, [gameId, playerId, n]); // <-- CAMBIO: Dependencias correctas
 
   return (
     <div
       style={{
         cursor: "pointer",
         position: "fixed",
-
         width: "400px",
         height: "300px",
         background: "rgba(0,0,0,0.4)",
@@ -146,6 +157,10 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
         alignItems: "center",
         justifyContent: "center",
         borderRadius: 16,
+      }}
+      // Cierra el modal si se hace clic en el fondo (opcional pero útil)
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
@@ -156,7 +171,9 @@ function DiscardModal({ gameId, playerId, n, onClose }) {
           padding: 24,
           minWidth: 320,
           maxWidth: 400,
+          cursor: "default", // Evita que el clic en el modal lo cierre
         }}
+        onClick={(e) => e.stopPropagation()} // Evita que el clic se propague al fondo
       >
         <div
           style={{

@@ -26,8 +26,7 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerInDisgrace}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={false}
+          // --- No es necesario pasar murderer/accomplice info si no se testea ---
           onClick={() => {}}
         />
       );
@@ -48,8 +47,6 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerInDisgrace}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={false}
           onClick={() => {}}
         />
       );
@@ -69,8 +66,6 @@ describe("OpponentBox - Social Disgrace", () => {
           player={normalPlayer}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={false}
           onClick={() => {}}
         />
       );
@@ -93,8 +88,8 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerDisgraceAndMurderer}
           index={0}
           isCurrentTurn={false}
-          isMurderer={true}
-          isAccomplice={false}
+          murdererInfo={{ playerId: 2 }} // El ID 2 coincide con basePlayer.id
+          accompliceInfo={null}
           onClick={() => {}}
         />
       );
@@ -116,8 +111,8 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerDisgraceAndAccomplice}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={true}
+          murdererInfo={null}
+          accompliceInfo={{ playerId: 2 }} // El ID 2 coincide con basePlayer.id
           onClick={() => {}}
         />
       );
@@ -128,6 +123,7 @@ describe("OpponentBox - Social Disgrace", () => {
       expect(nameElement.textContent).not.toContain("🤝");
     });
 
+    // --- TEST 1 CORREGIDO ---
     it("muestra emoji de asesino cuando NO está en desgracia social", () => {
       const murdererPlayer = {
         ...basePlayer,
@@ -139,45 +135,41 @@ describe("OpponentBox - Social Disgrace", () => {
           player={murdererPlayer}
           index={0}
           isCurrentTurn={false}
-          isMurderer={true}
-          isAccomplice={false}
+          // CAMBIO: Pasar 'murdererInfo' en lugar de 'isMurderer'
+          murdererInfo={{ playerId: 2 }} // ID 2 coincide con basePlayer.id
+          accompliceInfo={null}
           onClick={() => {}}
         />
       );
 
-      // Buscar el div que contiene el nombre
-      const nameElement = screen.getByText((content, element) => {
-        return element?.className === 'name-tag' && content.includes('🗡️') && content.includes('Opponent Player');
-      });
+      // CAMBIO: Simplificar la búsqueda con RegExp
+      const nameElement = screen.getByText(/🗡️.*Opponent Player/);
       expect(nameElement).toBeInTheDocument();
     });
 
-    it(
-      "muestra emoji de cómplice cuando NO está en desgracia social y NO es asesino",
-      () => {
-        const accomplicePlayer = {
-          ...basePlayer,
-          is_in_social_disgrace: false,
-        };
+    // --- TEST 2 CORREGIDO ---
+    it("muestra emoji de cómplice cuando NO está en desgracia social y NO es asesino", () => {
+      const accomplicePlayer = {
+        ...basePlayer,
+        is_in_social_disgrace: false,
+      };
 
-        render(
-          <OpponentBox
-            player={accomplicePlayer}
-            index={0}
-            isCurrentTurn={false}
-            isMurderer={false}
-            isAccomplice={true}
-            onClick={() => {}}
-          />
-        );
+      render(
+        <OpponentBox
+          player={accomplicePlayer}
+          index={0}
+          isCurrentTurn={false}
+          // CAMBIO: Pasar 'accompliceInfo' y 'murdererInfo'
+          murdererInfo={null} // Asegurarse de que no es asesino
+          accompliceInfo={{ playerId: 2 }} // ID 2 coincide con basePlayer.id
+          onClick={() => {}}
+        />
+      );
 
-        // Buscar el div que contiene el nombre
-        const nameElement = screen.getByText((content, element) => {
-          return element?.className === 'name-tag' && content.includes('🤝') && content.includes('Opponent Player');
-        });
-        expect(nameElement).toBeInTheDocument();
-      }
-    );
+      // CAMBIO: Simplificar la búsqueda con RegExp
+      const nameElement = screen.getByText(/🤝.*Opponent Player/);
+      expect(nameElement).toBeInTheDocument();
+    });
   });
 
   describe("Casos edge", () => {
@@ -193,8 +185,6 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerNoName}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={false}
           onClick={() => {}}
         />
       );
@@ -210,8 +200,6 @@ describe("OpponentBox - Social Disgrace", () => {
           player={null}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={false}
           onClick={() => {}}
         />
       );
@@ -234,8 +222,6 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerBothProps}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={false}
           onClick={() => {}}
         />
       );
@@ -257,8 +243,6 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerInTurnAndDisgrace}
           index={0}
           isCurrentTurn={true}
-          isMurderer={false}
-          isAccomplice={false}
           onClick={() => {}}
         />
       );
@@ -279,17 +263,12 @@ describe("OpponentBox - Social Disgrace", () => {
           player={playerDisgraceWithRevealedSecrets}
           index={0}
           isCurrentTurn={false}
-          isMurderer={false}
-          isAccomplice={false}
           onClick={() => {}}
         />
       );
 
       const nameElement = screen.getByText(/🥲.*Opponent Player/);
       expect(nameElement).toBeInTheDocument();
-
-      // Debería mostrar los 3 secretos revelados
-      // (esto depende de la implementación específica de OpponentBox)
     });
   });
 });

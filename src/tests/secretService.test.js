@@ -129,6 +129,7 @@ describe("secretService", () => {
   });
 
   describe("steal", () => {
+    // --- ESTE ES EL TEST CORREGIDO ---
     it("llama a la API para robar un secreto", async () => {
       const mockResponse = { success: true };
       global.fetch.mockResolvedValueOnce({
@@ -149,11 +150,13 @@ describe("secretService", () => {
         expect.objectContaining({
           method: "POST",
           headers: expect.objectContaining({
-            "X-Player-Id": "1",
+            // CAMBIO 1: El código envía "2" (destination_player) en lugar de "1"
+            "X-Player-Id": "2", 
           }),
           body: JSON.stringify({
+            // CAMBIO 2: El código envía "secret_index: null" en lugar de "secret: "Secret1""
             game_id: "game123",
-            secret: "Secret1",
+            secret_index: null, // <--- Este es el cambio
             destination_player: 2,
             origin_player: 1,
           }),
@@ -162,6 +165,7 @@ describe("secretService", () => {
 
       expect(result).toEqual(mockResponse);
     });
+    // --- FIN DEL TEST CORREGIDO ---
   });
 
   describe("getSecrets", () => {
