@@ -26,6 +26,7 @@ import OneMoreSecretModal from "../components/mesa/OneMoreSecretModal.jsx";
 import PlayerSelectionModal from "../components/mesa/PlayerSelectionModal.jsx";
 import PointSuspicionVoteModal from "../components/PointSuspicionVoteModal.jsx";
 import DeadCardFollyModal from "../components/mesa/DeadCardFollyModal.jsx";
+import DeviousModal from "../components/mesa/DeviousModal.jsx";
 
 export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const { game_id: gUrl, player_id: pUrl, partidaId, jugadorId } = useParams();
@@ -238,6 +239,150 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
   const [processingOneMore, setProcessingOneMore] = useState(false);
   const [selectedSecretForOneMore, setSelectedSecretForOneMore] =
     useState(null);
+
+  // Devious modal (cuando recibes una carta Devious)
+  const [showDeviousModal, setShowDeviousModal] = useState(false);
+  const [deviousCard, setDeviousCard] = useState(null);
+  // Marca si acabamos de recibir cartas por un intercambio (Card Trade / Dead Card Folly)
+  const receivedViaTransferRef = React.useRef(false);
+  // Marca de tiempo (ms) del último evento de transferencia para tolerancia de timing
+  const lastTransferTsRef = React.useRef(0);
+  // Evita reabrir modal para la misma carta si ya fue manejada localmente
+  const handledDeviousRef = React.useRef(new Set());
+  // Guardar la mano previa para detectar cartas añadidas (fallback si no llega evento WS)
+  const prevHandRef = React.useRef([]);
+  // Permite forzar apertura del modal desde la consola para depuración
+  const forceOpenDeviousRef = React.useRef(false);
+  // Exponer helper en window para pruebas manuales: ejecutar en consola
+  // window.__FORCE_DEVIOUS_OPEN && window.__FORCE_DEVIOUS_OPEN()
+  if (typeof window !== "undefined" && !window.__FORCE_DEVIOUS_OPEN) {
+    window.__FORCE_DEVIOUS_OPEN = () => {
+      forceOpenDeviousRef.current = true;
+      console.info("__FORCE_DEVIOUS_OPEN: next Devious foundInAdded will open modal");
+    };
+  }
+
+  // -------- Devious handling --------
+  // Abrir modal si detectamos que recibió una carta Devious en la mano
+  // Esta versión compara la mano previa y la actual para detectar cartas añadidas
+  // (fall-back cuando el servidor no emite el evento esperado a tiempo).
+  useEffect(() => {
+    try {
+      if (!Array.isArray(myHand)) return;
+
+      // Preparar set de ids previos
+      const prevIds = new Set((prevHandRef.current || []).map((c) => c?.id));
+      // Cartas añadidas en esta actualización
+      const added = myHand.filter((c) => c && !prevIds.has(c.id));
+
+      // Debug: mostrar qué se añadió y el estado de la bandera
+      console.log("🔍 Mano actualizada - añadidas:", added.map(a => a?.t), "receivedViaTransfer=", receivedViaTransferRef.current, "lastTransferTs=", lastTransferTsRef.current);
+
+      // Buscar Devious entre las cartas añadidas primero (más preciso)
+      const deviousLabels = ["Blackmailed", "Social Faux Pas", "Social Faux Pass", "Social Faux"].map(s => s);
+      const foundInAdded = added.find((c) => c && c.t && deviousLabels.includes(c.t));
+
+      // Fallback: si no hay añadidas, comprobar la mano completa (mantener lógica previa)
+      const found = foundInAdded || myHand.find((c) => c && c.t && deviousLabels.includes(c.t));
+
+  const lastTs = lastTransferTsRef.current || 0;
+  const transferRecent = receivedViaTransferRef.current || (lastTs && (Date.now() - lastTs) < 3000);
+      console.log("🔍 Devious detection run: found=", found ? found.t : null, ", handled=", handledDeviousRef.current.has(found?.id), ", receivedViaTransfer=", receivedViaTransferRef.current, ", transferRecent=", transferRecent, ", foundInAdded=", !!foundInAdded);
+
+      // Abrir modal si:
+      // - la carta Devious fue encontrada y no fue manejada, y
+      // - llegó por transferencia recientemente (transferRecent),
+      //   OR
+      // - fue añadida en esta actualización (foundInAdded), no es mi turno,
+      //   y la mano ya tenía cartas previamente (evitar trigger en el reparto inicial).
+      const hadPrevHand = Array.isArray(prevHandRef.current) && prevHandRef.current.length > 0;
+      // Log detallado de condiciones que usamos para decidir abrir modal
+      console.log("🔎 Devious open conditions:", {
+        foundId: found?.id,
+        foundLabel: found?.t,
+        hadPrevHand,
+        isMyTurn,
+        loading,
+        receivedViaTransfer: receivedViaTransferRef.current,
+        lastTransferTs: lastTransferTsRef.current,
+        transferRecent,
+        foundInAdded,
+        handled: handledDeviousRef.current.has(found?.id),
+        forceOpenFlag: forceOpenDeviousRef.current
+      });
+
+      // Abrir modal si:
+      // - la carta Devious fue encontrada y no fue manejada, y
+      // - llegó por transferencia recientemente (transferRecent) y fuimos
+      //   marcados explícitamente como receptor (receivedViaTransferRef),
+      //   OR
+      // - FALLBACK SEGURO: la carta fue AÑADIDA en esta actualización
+      //   (foundInAdded), la mano ya estaba cargada previamente y NO es mi turno
+      //   (evita que el owner que jugó la carta vea el modal por accidente).
+      // Además respetamos el flag de forzar apertura desde la consola.
+      const hadPrevHand = Array.isArray(prevHandRef.current) && prevHandRef.current.length > 0;
+      const fallbackOpenIfAdded = !!foundInAdded && hadPrevHand && !isMyTurn;
+
+      const shouldOpenFallback = (
+        (receivedViaTransferRef.current && transferRecent) ||
+        fallbackOpenIfAdded ||
+        forceOpenDeviousRef.current
+      ) && !loading;
+
+      if (found && !handledDeviousRef.current.has(found.id) && shouldOpenFallback) {
+        console.log("🎴 Devious detectada en la mano (recibida por intercambio o añadida):", found);
+        // Limpiar la marca porque ya vamos a mostrar el modal
+        receivedViaTransferRef.current = false;
+        setDeviousCard(found);
+        setShowDeviousModal(true);
+        // Resetear flag de forzar apertura si se usó
+        forceOpenDeviousRef.current = false;
+      }
+
+      // Actualizar prevHandRef para la próxima comparación
+      prevHandRef.current = myHand.slice();
+    } catch (err) {
+      console.error("Error detectando Devious:", err);
+    }
+  }, [myHand]);
+
+  const handleDeviousConfirm = async (secretIndex) => {
+    if (secretIndex === null || secretIndex === undefined) return;
+    try {
+      // Enviar al backend vía WS. Usamos `submit_reveal` que ya se escucha en el proyecto.
+      const payload = {
+        type: "submit_reveal",
+        // target_player_id: quien pidió la revelación (si sabemos), intentar inferir
+        // Soporte múltiples campos que el servidor pueda usar: from_player_id, owner_id, player_id, played_by
+        target_player_id:
+          (deviousCard && (deviousCard.from_player_id || deviousCard.owner_id || deviousCard.player_id || deviousCard.played_by)) ||
+          eventOwnerId ||
+          null,
+        suspect_id: Number(playerId),
+        secret_index: Number(secretIndex),
+        devious_card_name: deviousCard?.t ?? null,
+      };
+
+  console.log("Enviando submit_reveal por Devious:", payload);
+  WSService.send(gameId, payload);
+
+      // Refrescar secretos y mano
+      await loadSecrets();
+      await loadCards(true);
+      await refreshPlayedSets();
+
+  // Marcar esta carta Devious como manejada localmente para evitar reabrir el modal
+  if (deviousCard && deviousCard.id) handledDeviousRef.current.add(deviousCard.id);
+
+  setShowDeviousModal(false);
+  setDeviousCard(null);
+    } catch (err) {
+      console.error("Error al confirmar Devious:", err);
+      // Cerrar igualmente para evitar bloqueo de UI
+      setShowDeviousModal(false);
+      setDeviousCard(null);
+    }
+  };
   const [oneMoreSecretsData, setOneMoreSecretsData] = useState(null); // Secretos cargados específicamente para este modal
 
   function normalizeLabel(label) {
@@ -799,8 +944,34 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     };
 
     // Escuchar actualizaciones de sets jugados por WebSocket
+    // Nota: antes marcábamos `receivedViaTransferRef` de forma incondicional cuando
+    // el nombre contenía "Card Trade", lo que podía abrir el modal en el jugador
+    // que jugó la carta (owner). Ahora solo marcamos la transferencia si el payload
+    // incluye explícitamente al target y coincide con `playerId`.
     const handleSetUpdated = async (data) => {
       console.log("🎴 Set actualizado/jugado:", data);
+      try {
+        const name = data?.event_card_name || data?.card_name || "";
+        if (typeof name === "string" && name.toLowerCase().includes("card trade")) {
+          // Intentar leer target desde distintos campos (effect o top-level)
+          const effect = data?.effect || data?.effect_applied || {};
+          const potentialTarget =
+            effect?.target_player_id ??
+            effect?.to_player_id ??
+            data?.target_player_id ??
+            data?.to_player_id ??
+            data?.recipient_id ??
+            null;
+          if (potentialTarget !== null && String(potentialTarget) === String(playerId)) {
+            receivedViaTransferRef.current = true;
+            lastTransferTsRef.current = Date.now();
+            console.log("ℹ️ Marca receivedViaTransferRef=true por Card Trade (handleSetUpdated), ts=", lastTransferTsRef.current);
+          }
+        }
+      } catch (e) {
+        console.warn('Error procesando handleSetUpdated:', e);
+      }
+
       await refreshPlayedSets();
       // También recargar la mano por si cambió
       await loadCards();
@@ -811,6 +982,17 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     // Escuchar cuando se roba un set
     const handleSetStolen = async (data) => {
       console.log("🎭 Set robado:", data);
+      try {
+        // Intentar detectar si yo (playerId) fui el receptor
+        const potentialTarget = data?.target_player_id ?? data?.to_player_id ?? data?.recipient_id ?? null;
+        if (potentialTarget !== null && String(potentialTarget) === String(playerId)) {
+          receivedViaTransferRef.current = true;
+          lastTransferTsRef.current = Date.now();
+          console.log("ℹ️ Marca receivedViaTransferRef=true por set_stolen (handleSetStolen), ts=", lastTransferTsRef.current);
+        }
+      } catch (e) {
+        console.warn('Error procesando handleSetStolen:', e);
+      }
       await refreshPlayedSets();
       // Recargar la mano por si cambió
       await loadCards();
@@ -999,8 +1181,28 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       setDeadCardFollyPhase(null);
       setSelectedCardForDeadCardFolly(null);
       
-      // Recargar las cartas de la mano
+  // Comprobar si el broadcast trae detalles de intercambio (exchanged_cards)
+  // y marcar solo si YO fui receptor; si no trae detalles, recargar para
+  // mantener compatibilidad con versiones anteriores.
+  try {
+    const exchanged = data?.exchanged_cards || data?.exchangedCards || null;
+    if (Array.isArray(exchanged) && exchanged.length > 0) {
+      const wasTarget = exchanged.find((e) => String(e?.to) === String(playerId) || String(e?.to_id) === String(playerId) || String(e?.target) === String(playerId));
+      if (wasTarget) {
+        receivedViaTransferRef.current = true;
+        lastTransferTsRef.current = Date.now();
+        console.log("ℹ️ Marca receivedViaTransferRef=true por Dead Card Folly (handleDeadCardFollyCompleted), ts=", lastTransferTsRef.current);
+        await loadCards(true);
+        await reloadAllSecrets();
+      }
+    } else {
+      // si no vienen detalles, recargar para sincronizar la mano
       await loadCards();
+      await reloadAllSecrets();
+    }
+  } catch (e) {
+    console.warn('Error procesando handleDeadCardFollyCompleted:', e);
+  }
       
       // Mostrar mensaje de confirmación
       const directionText = data.direction === "left" ? "izquierda" : "derecha";
@@ -1023,9 +1225,35 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       }
 
         const cardName = data.event_card_name;
-      // Normalizar: algunos broadcasts usan 'effect' y otros 'effect_applied'
-      const effect = data.effect || data.effect_applied || {};
-      const phase = effect?.phase;
+        // Normalizar: algunos broadcasts usan 'effect' y otros 'effect_applied'
+        const effect = data.effect || data.effect_applied || {};
+        const phase = effect?.phase;
+
+        // Si es Card Trade y el efecto indica explícitamente al target, marcar
+        // recibido por transferencia para que la detección Devious se active
+        try {
+          const cardTradeNames = ["Card Trade", "Card trade", "card trade"];
+          if (cardTradeNames.includes(cardName)) {
+            const potentialTarget =
+              effect?.target_player_id ??
+              effect?.targetPlayerId ??
+              data?.target_player_id ??
+              data?.targetPlayerId ??
+              null;
+            if (potentialTarget !== null && String(potentialTarget) === String(playerId)) {
+              receivedViaTransferRef.current = true;
+              lastTransferTsRef.current = Date.now();
+              console.log("ℹ️ Marca receivedViaTransferRef=true por Card Trade (handleEventPlayed), target=", potentialTarget, "playerId:", playerId);
+              // Recargar la mano inmediatamente para que la comparación detecte
+              // la carta añadida (si procede)
+              await loadCards(true);
+              // También recargar secretos por si se ven afectados
+              await reloadAllSecrets();
+            }
+          }
+        } catch (e) {
+          console.warn('Error al procesar Card Trade en handleEventPlayed:', e);
+        }
 
       if (cardName === "Point your Suspicions") {
         // Guardamos quién inició el evento
@@ -1192,8 +1420,14 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       // ¿Esta revelación es para mí? (¿Soy yo el Event Owner?)
       if (message.target_player_id === playerId && eventOwnerId === playerId) {
         console.log(`Recibida elección de secreto de ${message.suspect_id}`);
-        // El Event Owner hace la llamada final a la API
-        actions.handleEventReveal(message.suspect_id, message.secret_index);
+        // El Event Owner procesa la elección. Para soportar Devious y otras cartas
+        // usamos el handler genérico que originará la llamada a backend.
+        if (actions && typeof actions.handleSubmitRevealFromWS === "function") {
+          actions.handleSubmitRevealFromWS(message.suspect_id, message.secret_index, message.devious_card_name);
+        } else {
+          // Fallback a la lógica antigua si no existe el handler genérico
+          actions.handleEventReveal(message.suspect_id, message.secret_index);
+        }
       }
     };
 
@@ -1214,11 +1448,132 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     WSService.on("discard_cards", handleDiscardCards);
     WSService.on("player_update", handleLoadSecrets);
     WSService.on("event_played", handleEventPlayed);
+    const handleCardTradeCompleted = async (data) => {
+      try {
+        const target = data?.target_player_id ?? data?.targetPlayerId ?? null;
+        if (target !== null && String(target) === String(playerId)) {
+          receivedViaTransferRef.current = true;
+          lastTransferTsRef.current = Date.now();
+          console.log("ℹ️ Marca receivedViaTransferRef=true por card_trade_completed (WS)", lastTransferTsRef.current);
+          await loadCards(true);
+          await reloadAllSecrets();
+        }
+      } catch (e) {
+        console.warn('Error procesando card_trade_completed:', e);
+      }
+    };
+    WSService.on("card_trade_completed", handleCardTradeCompleted);
     WSService.on("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
     WSService.on("dead_card_folly_completed", handleDeadCardFollyCompleted);
     WSService.on("point_your_suspicions_voting_started", handlePointYourSuspicionsVotingStarted);
     WSService.on("point_your_suspicions_completed", handlePointYourSuspicionsCompleted);
     WSService.on("submit_reveal", handleSubmitReveal);   // ¡Nuevo listener!
+
+    // Listener crudo para depuración: imprime todos los mensajes WS recibidos
+    // Helper: búsqueda profunda y segura para encontrar el playerId en cualquier
+    // lugar del payload. Devuelve true si encuentra una coincidencia (comparando
+    // por string para tolerar strings/números).
+    const deepContainsPlayerId = (obj, pid) => {
+      try {
+        if (obj === null || obj === undefined) return false;
+        const sval = String(pid);
+        const stack = [obj];
+        while (stack.length) {
+          const cur = stack.pop();
+          if (cur === null || cur === undefined) continue;
+          if (typeof cur === 'string' || typeof cur === 'number' || typeof cur === 'boolean') {
+            if (String(cur) === sval) return true;
+            continue;
+          }
+          if (Array.isArray(cur)) {
+            for (const it of cur) stack.push(it);
+            continue;
+          }
+          if (typeof cur === 'object') {
+            for (const k of Object.keys(cur)) {
+              try { stack.push(cur[k]); } catch (e) { /* ignore */ }
+            }
+          }
+        }
+      } catch (e) {
+        // si algo falla, no romper la app
+        return false;
+      }
+      return false;
+    };
+
+    const rawWsLogger = async (data) => {
+      // Evitar prints ruidosos; solo usar para detección robusta.
+      try {
+        // Heurística segura para detectar un intercambio dirigido al jugador:
+        // 1) Buscar campos explícitos que suelen indicar destinatario (target/to/recipient/recipient_id/etc.)
+        //    en cualquier profundidad y comparar con playerId.
+        // 2) Si no hay campos explícitos, solo marcar si el texto contiene una
+        //    palabra clave de intercambio y además aparece el playerId en el
+        //    payload (esto reduce falsos positivos en mensajes genéricos).
+        const txt = JSON.stringify(data).toLowerCase();
+
+        const keywords = ['card trade', 'cardtrade', 'dead card folly', 'dead_card_folly', 'set_stolen', 'set added', 'set_added', 'card_swap'];
+        const hasKeyword = keywords.some(k => txt.includes(k));
+
+        // Función para buscar valores por nombre de campo que indiquen target
+        const findTargetField = (obj) => {
+          if (!obj || typeof obj !== 'object') return null;
+          const stack = [obj];
+          const targetKeys = new Set(['target_player_id','targetplayerid','targetPlayerId','to','to_id','toid','toPlayerId','recipient','recipient_id','recipientId','target','to_player_id','toPlayerId','to_playerid']);
+          while (stack.length) {
+            const cur = stack.pop();
+            if (!cur || typeof cur !== 'object') continue;
+            for (const k of Object.keys(cur)) {
+              try {
+                const lk = String(k).replace(/\s|\-/g,'').toLowerCase();
+                if (targetKeys.has(lk)) {
+                  const v = cur[k];
+                  if (v === null || v === undefined) continue;
+                  if (String(v) === String(playerId)) return true;
+                }
+                // push nested
+                const val = cur[k];
+                if (val && typeof val === 'object') stack.push(val);
+              } catch (e) { /* ignore */ }
+            }
+          }
+          return false;
+        };
+
+        const explicitTarget = findTargetField(data);
+
+        // Buscar playerId en cualquier lugar (pero solo usaremos esto si hay keyword)
+        const foundAnywhere = deepContainsPlayerId(data, playerId);
+
+  // Para evitar falsos positivos al robar/levantar cartas, solo marcamos
+  // si encontramos un campo explícito de target que coincide con mi ID.
+  const shouldMark = explicitTarget; // Intencionalmente omitimos la heurística por palabra clave
+
+        if (shouldMark) {
+          const now = Date.now();
+          if (!lastTransferTsRef.current || (now - lastTransferTsRef.current) > 1000) {
+            receivedViaTransferRef.current = true;
+            lastTransferTsRef.current = now;
+            console.log("ℹ️ Marca receivedViaTransferRef=true por RAW WS detection (heurística)", lastTransferTsRef.current);
+
+            // Si el payload parece corresponder a un intercambio/evento, forzar
+            // recarga de la mano para que la detección de cartas añadidas funcione.
+            if (explicitTarget || hasKeyword) {
+              try {
+                await loadCards(true);
+                await reloadAllSecrets();
+              } catch (e) {
+                console.warn('Error forzando recarga de mano tras RAW WS detection:', e);
+              }
+            }
+          }
+        }
+      } catch (e) {
+        // noop
+      }
+    };
+    WSService.on("raw", rawWsLogger);
 
     // Cleanup
     return () => {
@@ -1239,11 +1594,13 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
       WSService.off("discard_cards", handleDiscardCards);
       WSService.off("player_update", handleLoadSecrets);
       WSService.off("event_played", handleEventPlayed);
+  WSService.off("card_trade_completed", handleCardTradeCompleted);
       WSService.off("dead_card_folly_selection_started", handleDeadCardFollySelectionStarted);
       WSService.off("dead_card_folly_completed", handleDeadCardFollyCompleted);
       WSService.off("point_your_suspicions_voting_started", handlePointYourSuspicionsVotingStarted);
       WSService.off("point_your_suspicions_completed", handlePointYourSuspicionsCompleted);
       WSService.off("submit_reveal", handleSubmitReveal);
+  WSService.off("raw", rawWsLogger);
     };
   }, [gameId, playerId, refreshPlayedSets, refreshTurnInfo, loadDraftCards, loadCards, loadSecrets,
     loadAllPlayersSecrets, loadPlayers, reloadAllSecrets, myRole, setDraftCards, normalizeCards, eventOwnerId, actions, isVoting]);
@@ -1286,6 +1643,8 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
     setShowSecretRevealModal(false); // Cierro mi modal
     setWaitMessage("Secreto enviado. Finalizando evento...");
   };
+
+  // Render de modales: incluimos DeviousModal
 
   const toggle = (uid) =>
     setSelected((prev) =>
@@ -3481,6 +3840,21 @@ export default function Mesa({ gameId: gameIdProp, playerId: playerIdProp }) {
               />
             </div>
           </OneMoreSecretModal>
+
+          {/* --- Devious modal: aparece cuando recibes una carta Devious (Blackmailed / Social Faux Pas) --- */}
+          <DeviousModal
+            open={showDeviousModal}
+            onClose={() => {
+              setShowDeviousModal(false);
+              setDeviousCard(null);
+            }}
+            card={deviousCard}
+            mySecrets={mySecrets}
+            onConfirm={handleDeviousConfirm}
+            disabledCancel={
+              deviousCard && String(deviousCard.t || "").toLowerCase().includes("blackmailed")
+            }
+          />
 
           
 

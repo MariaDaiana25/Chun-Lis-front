@@ -1365,6 +1365,51 @@ function showCardPickerModal(hand = []) {
     }
   }
 
+  // Handler genérico para reveales enviados vía WebSocket por sospechosos (submit_reveal)
+  // Este método será invocado por el Event Owner cuando reciba la elección de un sospechoso.
+  async function handleSubmitRevealFromWS(suspectId, secretIndex, deviousCardName = null) {
+    console.log("🔔 handleSubmitRevealFromWS llamado:", { suspectId, secretIndex, deviousCardName });
+    // Intentar usar el evento actual, si no existe usar el nombre proporcionado
+    const cardName = (eventToPlay && eventToPlay.t) || deviousCardName || "Point your Suspicions";
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await gameService.playEventCard({
+        playerId: Number(playerId),
+        gameId,
+        cardName,
+        extraData: {
+          phase: "reveal_secret",
+          suspect_id: Number(suspectId),
+          secret_index: Number(secretIndex),
+        },
+      });
+
+      console.log("✅ handleSubmitRevealFromWS respuesta backend:", response);
+
+      // Limpiar estado relacionado con el evento
+      setEventToPlay(null);
+      setSelected([]);
+      setSelectedOpponentId(null);
+
+      // Refrescar estado del cliente
+      await loadCards(true);
+      await refreshPlayedSets();
+      await loadSecrets();
+      await refreshTurnInfo();
+
+      // Forzar recarga de todos los secretos (si aplica)
+      loadedSecretsRef.current = false;
+    } catch (err) {
+      console.error("Error en handleSubmitRevealFromWS:", err);
+      setError(err?.message || "Error al procesar la revelación recibida");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // Handler para "And then there was one more..."
   async function handleOneMoreSecret(secretCard, targetPlayerId, originPlayerId, secretIndex) {
     if (!pendingOneMoreSecretCard || !secretCard || !targetPlayerId || !originPlayerId) {
@@ -1612,6 +1657,7 @@ function showCardPickerModal(hand = []) {
       onStealSet,
       takeDraftCard,
       onEndTurn,
+  handleSubmitRevealFromWS,
       toggleDraftSelect,
       toggleSelected,
       refreshPlayedSets,

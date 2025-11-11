@@ -52,18 +52,16 @@ const createWSService = () => {
         
         ws.onmessage = (event) => {
           try {
-            console.log('📨 WebSocket mensaje:', event.data);
             const data = JSON.parse(event.data);
-            console.log('📋 Datos parseados:', data);
-            
+            // Emitir el mensaje parsed para que los listeners lo manejen
+            emit('raw', data);
+
             if (data.event) {
-              console.log(`🎯 Emitiendo evento: ${data.event}`);
               emit(data.event, data);
-            } else {
-              console.warn('Mensaje WebSocket sin campo event:', data);
             }
           } catch (error) {
-            console.error('Error parsing WebSocket message:', error, 'Raw data:', event.data);
+            // Sólo log de error de parseo (no prints de mensajes normales)
+            console.error('Error parsing WebSocket message:', error);
           }
         };
         
