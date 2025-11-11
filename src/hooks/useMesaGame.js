@@ -53,6 +53,10 @@ export function useMesaGame({ gameId, playerId }) {
   //Estado para Jugar Evento
   const [eventToPlay, setEventToPlay] = useState(null);
 
+  // Estados para "Cards off the table"
+  const [showCardsOffTheTableModal, setShowCardsOffTheTableModal] = useState(false);
+  const [pendingCardsOffTheTableCard, setPendingCardsOffTheTableCard] = useState(null);
+
   const toggleDraftSelect = useCallback((key) => {
     // normalize to numeric index when possible
     try {
@@ -1121,6 +1125,14 @@ function showCardPickerModal(hand = []) {
       return;
     }
 
+    // Si es "Cards off the table", mostrar modal para seleccionar jugador objetivo
+    if (card.t === "Cards off the table") {
+      console.log("🎴 Detectada carta 'Cards off the table', estableciendo pendingCardsOffTheTableCard", card);
+      setPendingCardsOffTheTableCard(card);
+      setShowCardsOffTheTableModal(true);
+      return;
+    }
+
     // Si es "Dead Card Folly", guardar para pedir dirección después
     if (extraDataParam === null && (card.t === "Dead Card Folly" || card.t === "Dead card folly")) {
       setEventToPlay(card);
@@ -1481,6 +1493,41 @@ function showCardPickerModal(hand = []) {
     }
   }
 
+  // Handler para confirmar el oponente de "Cards off the table"
+  const handleCardsOffTheTableConfirm = async (targetPlayerId) => {
+    if (!pendingCardsOffTheTableCard || !targetPlayerId) {
+      console.warn("⚠️ Faltan parámetros para 'Cards off the table'");
+      return;
+    }
+    
+    setLoading(true);
+    setError("");
+    try {
+      console.log("🃏 Jugando 'Cards off the table' contra jugador:", targetPlayerId);
+      
+      await gameService.playEventCard({
+        gameId,
+        playerId,
+        cardName: pendingCardsOffTheTableCard.t,
+        extraData: { target_player_id: Number(targetPlayerId) },
+      });
+
+      await loadCards(true);
+      await refreshPlayedSets();
+      await refreshTurnInfo();
+      setSelected([]);
+      setShowCardsOffTheTableModal(false);
+      setPendingCardsOffTheTableCard(null);
+
+      console.log("✅ 'Cards off the table' jugada exitosamente");
+    } catch (err) {
+      console.error("❌ Error al jugar 'Cards off the table':", err);
+      setError(err?.message || "Error al jugar la carta");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // ===============================
   // 🔁 Inicialización
   // ===============================
@@ -1599,6 +1646,9 @@ function showCardPickerModal(hand = []) {
       showDiscardModal,
       pendingDiscardCard,
       pendingOneMoreSecretCard,
+      // Estados para "Cards off the table"
+      showCardsOffTheTableModal,
+      pendingCardsOffTheTableCard,
       // Información de asesino y cómplice
       myRole,
       murdererInfo,
@@ -1637,6 +1687,10 @@ function showCardPickerModal(hand = []) {
       setSelectedOpponentId,
       submitEventVote,
       handleEventReveal,
+      // Acciones para "Cards off the table"
+      setShowCardsOffTheTableModal,
+      setPendingCardsOffTheTableCard,
+      handleCardsOffTheTableConfirm,
       // Acción para forzar la recarga del descarte desde componentes externos
       incrementDiscardVersion: () => setDiscardVersion((v) => v + 1),
     },
